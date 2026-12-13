@@ -1,7 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
-import 'package:warunika/core/theme/app_spacing.dart';
-import 'package:warunika/core/theme/app_typography.dart';
+import 'package:warunika/core/widgets/global_app_bar.dart';
+import 'package:warunika/models/product.dart';
+import 'package:warunika/pages/kasir/widgets/cart_sheet.dart';
+import 'package:warunika/pages/kasir/widgets/category_tabs.dart';
+import 'package:warunika/pages/kasir/widgets/cart_bar.dart';
+import 'package:warunika/pages/kasir/widgets/kasir_search_bar.dart';
+import 'package:warunika/pages/kasir/widgets/product_card.dart';
+import 'package:warunika/pages/kasir/widgets/product_option_sheet.dart';
 
 class KasirScreen extends StatefulWidget {
   const KasirScreen({super.key});
@@ -12,13 +17,32 @@ class KasirScreen extends StatefulWidget {
 
 class _KasirScreenState extends State<KasirScreen> {
   final ScrollController _scrollController = ScrollController();
-  late final ShadPopoverController _themeController = ShadPopoverController();
+  final List<Product> _products = List.generate(20, _dummyProduct);
+  final List<CartItem> _cart = [];
 
-  final List<String> _items = List.generate(
-    20,
-    (index) => 'Produk #${index + 1}',
-  );
+  String _query = '';
+  String _category = 'Semua';
+  bool _isGrid = true;
   bool _isLoading = false;
+
+  // Data contoh, ganti dengan data dari repository.
+  static Product _dummyProduct(int i) {
+    const menu = [
+      ('Kopi Susu Gula Aren', 'Kopi', 22000),
+      ('Americano Iced', 'Kopi', 18000),
+      ('Matcha Latte', 'Non-Kopi', 24000),
+      ('Croissant Butter', 'Makanan', 20000),
+    ];
+    final (name, category, price) = menu[i % menu.length];
+    return Product(
+      id: i,
+      name: i < menu.length ? name : '$name ${i ~/ menu.length + 1}',
+      description: 'Deskripsi singkat $name',
+      category: category,
+      price: price,
+      stock: 24,
+    );
+  }
 
   @override
   void initState() {
@@ -26,10 +50,19 @@ class _KasirScreenState extends State<KasirScreen> {
     _scrollController.addListener(_onScroll);
   }
 
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _openCart() {
+    showCartSheet(context, cart: _cart);
+  }
+
   void _onScroll() {
-    if (_scrollController.position.pixels >=
-            _scrollController.position.maxScrollExtent * 0.85 &&
-        !_isLoading) {
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent * 0.85 && !_isLoading) {
       _loadMore();
     }
   }
@@ -37,163 +70,146 @@ class _KasirScreenState extends State<KasirScreen> {
   Future<void> _loadMore() async {
     setState(() => _isLoading = true);
     await Future.delayed(const Duration(seconds: 1));
+    if (!mounted) return;
 
-    final moreItems = List.generate(
-      15,
-      (index) => 'Produk #${_items.length + index + 1}',
-    );
-
-    if (mounted) {
-      setState(() {
-        _items.addAll(moreItems);
-        _isLoading = false;
-      });
-    }
+    setState(() {
+      final start = _products.length;
+      _products.addAll(List.generate(15, (i) => _dummyProduct(start + i)));
+      _isLoading = false;
+    });
   }
 
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    _themeController.dispose();
-    super.dispose();
+  int _qtyOf(Product product) => _cart
+      .where((item) => item.product.id == product.id)
+      .fold(0, (sum, item) => sum + item.qty);
+
+  Future<void> _openOptions(Product product) async {
+    final CartItem? result = await showProductOptionSheet(
+      context,
+      product: product,
+      maxQty: product.stock - _qtyOf(product),
+    );
+    if (result == null || !mounted) return;
+
+    setState(() {
+      final index = _cart.indexWhere(result.sameAs);
+      if (index == -1) {
+        _cart.add(result);
+      } else {
+        _cart[index].qty += result.qty;
+      }
+    });
+  }
+
+  // +/- pada kartu mengubah varian yang terakhir ditambahkan.
+  void _changeQty(Product product, int delta) {
+    setState(() {
+      final item = _cart.lastWhere((item) => item.product.id == product.id);
+      item.qty += delta;
+      if (item.qty == 0) _cart.remove(item);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
-    final colors = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    final visible = _products.where((p) {
+      return (_category == 'Semua' || p.category == _category) &&
+          p.name.toLowerCase().contains(_query.toLowerCase());
+    }).toList();
+
+    final counts = <String, int>{'Semua': _products.length};
+    for (final p in _products) {
+      counts[p.category] = (counts[p.category] ?? 0) + 1;
+    }
+
+    final itemCount = _cart.fold(0, (sum, item) => sum + item.qty);
+    final total = _cart.fold(0, (sum, item) => sum + item.total);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            SvgPicture.asset(
-              'assets/cash.svg',
-              width: 35,
-              height: 35,
-              semanticsLabel: 'Cash Logo',
-            ),
-            AppSpacing.mdH,
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  "Warunika",
-                  style: AppTypography.getText(
-                    size: 24,
-                    weight: FontWeight.bold,
-                    color: colors.primary,
-                  ),
-                ),
-                Text(
-                  "v1.0.0",
-                  style: AppTypography.getText(
-                    size: 11,
-                    weight: FontWeight.normal,
-                    color: colors.mutedForeground,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          // Tombol Theme Popover di samping notifikasi
-          ShadPopover(
-            controller: _themeController,
-            popover: (context) => SizedBox(
-              width: 160,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ShadButton.ghost(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    leading: const Icon(Icons.light_mode_outlined, size: 16),
-                    onPressed: () {
-                      // Panggil fungsi ubah ke Light Mode dari app_theme.dart
-                      _themeController.hide();
-                    },
-                    child: const Text('Light'),
-                  ),
-                  ShadButton.ghost(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    leading: const Icon(Icons.dark_mode_outlined, size: 16),
-                    onPressed: () {
-                      // Panggil fungsi ubah ke Dark Mode dari app_theme.dart
-                      _themeController.hide();
-                    },
-                    child: const Text('Dark'),
-                  ),
-                  ShadButton.ghost(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    leading: const Icon(
-                      Icons.settings_brightness_outlined,
-                      size: 16,
+      appBar: GlobalAppBar(
+        onProfilePressed: () {
+          // Buka halaman profil
+        },
+      ),
+      body: Column(
+        children: [
+          KasirSearchBar(
+            cartCount: itemCount,
+            onChanged: (value) => setState(() => _query = value),
+            onScan: () {
+              // TODO: buka scanner
+            },
+            onCart: () {
+              _openCart();
+            },
+          ),
+          CategoryTabs(
+            counts: counts,
+            selected: _category,
+            onSelected: (value) => setState(() => _category = value),
+            isGrid: _isGrid,
+            onToggleView: () => setState(() => _isGrid = !_isGrid),
+          ),
+          Expanded(
+            child: Scrollbar(
+              controller: _scrollController,
+              child: CustomScrollView(
+                controller: _scrollController,
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.all(12),
+                    sliver: SliverGrid.builder(
+                      itemCount: visible.length,
+                      gridDelegate: _isGrid
+                          ? const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 220,
+                              mainAxisExtent: 280,
+                              crossAxisSpacing: 10,
+                              mainAxisSpacing: 10,
+                            )
+                          : const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 1,
+                              mainAxisExtent: 128,
+                              mainAxisSpacing: 10,
+                            ),
+                      itemBuilder: (context, index) {
+                        final product = visible[index];
+                        return ProductCard(
+                          product: product,
+                          qty: _qtyOf(product),
+                          isGrid: _isGrid,
+                          onOptions: () => _openOptions(product),
+                          onPlus: () => _changeQty(product, 1),
+                          onMinus: () => _changeQty(product, -1),
+                        );
+                      },
                     ),
-                    onPressed: () {
-                      // Panggil fungsi ubah ke System Mode dari app_theme.dart
-                      _themeController.hide();
-                    },
-                    child: const Text('System'),
                   ),
+                  if (_isLoading)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    ),
                 ],
               ),
             ),
-            child: IconButton(
-              onPressed: _themeController.toggle,
-              tooltip: 'Ubah Tema',
-              icon: Icon(
-                isDark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
-              ),
-            ),
-          ),
-          AppSpacing.smH,
-          IconButton(
-            onPressed: () {
-              // Aksi notifikasi
-            },
-            icon: const Icon(Icons.notifications_outlined),
-          ),
-          AppSpacing.smH,
-          IconButton(
-            onPressed: () {
-              // Aksi dashboard
-            },
-            icon: const Icon(Icons.space_dashboard_outlined),
-          ),
-          AppSpacing.smH,
-          IconButton(
-            onPressed: () {
-              // Aksi profil
-            },
-            icon: const Icon(Icons.account_circle),
           ),
         ],
       ),
-      body: Scrollbar(
-        controller: _scrollController,
-        thumbVisibility: true,
-        interactive: true,
-        thickness: 8,
-        radius: const Radius.circular(10),
-        child: ListView.builder(
-          controller: _scrollController,
-          itemCount: _items.length + (_isLoading ? 1 : 0),
-          itemBuilder: (context, index) {
-            if (index == _items.length) {
-              return const Padding(
-                padding: EdgeInsets.all(16.0),
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-            return ListTile(title: Text(_items[index]));
-          },
-        ),
-      ),
+      bottomNavigationBar: _cart.isEmpty
+          ? null
+          : CartBar(
+              itemCount: itemCount,
+              total: total,
+              onDetail: () {
+                _openCart();
+              },
+              onCheckout: () {
+                // TODO: checkout
+              },
+            ),
     );
   }
 }

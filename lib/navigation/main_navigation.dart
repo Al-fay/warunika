@@ -3,6 +3,7 @@ import 'package:warunika/pages/kasir/screens/kasir_screen.dart';
 import 'package:warunika/pages/riwayat/screens/riwayat_screen.dart';
 import 'package:warunika/pages/dashboard/screens/dashboard_screen.dart';
 import 'package:warunika/pages/setting/screen/setting_screen.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
@@ -46,7 +47,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = ShadTheme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    final primaryColor = colors.primary;
+    final inactiveColor = colors.mutedForeground;
 
     return Scaffold(
       extendBody: true,
@@ -95,9 +101,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     ),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? (isDark
-                                ? Colors.white.withValues(alpha: 0.12)
-                                : Colors.black.withValues(alpha: 0.06))
+                          ? Colors.transparent
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -107,9 +111,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                         Icon(
                           isSelected ? item.activeIcon : item.icon,
                           size: 22,
-                          color: isSelected
-                              ? Theme.of(context).colorScheme.primary
-                              : (isDark ? Colors.white70 : Colors.black54),
+                          color: isSelected ? primaryColor : inactiveColor,
                         ),
                         const SizedBox(height: 3),
                         Text(
@@ -119,9 +121,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                             fontWeight: isSelected
                                 ? FontWeight.w700
                                 : FontWeight.w500,
-                            color: isSelected
-                                ? Theme.of(context).colorScheme.primary
-                                : (isDark ? Colors.white70 : Colors.black54),
+                            color: isSelected ? primaryColor : inactiveColor,
                           ),
                         ),
                       ],

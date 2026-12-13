@@ -1,3 +1,5 @@
+import 'package:flutter_localizations/flutter_localizations.dart'
+    hide GlobalMaterialLocalizations, GlobalCupertinoLocalizations;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -21,18 +23,33 @@ class MyApp extends StatelessWidget {
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
           appBuilder: (context) {
-            return CupertinoApp.router(
-              theme: CupertinoTheme.of(context),
+            return MaterialApp.router(
+              themeMode: themeMode,
+
+              // Material Light Theme
+              theme: ThemeData(
+                useMaterial3: true,
+                brightness: Brightness.light,
+              ),
+
+              // Material Dark Theme
+              darkTheme: ThemeData(
+                useMaterial3: true,
+                brightness: Brightness.dark,
+              ),
+
               routerConfig: appRouter,
               debugShowCheckedModeBanner: false,
-              localizationsDelegates: const [
+
+              localizationsDelegates: [
                 GlobalShadLocalizations.delegate,
-                DefaultMaterialLocalizations.delegate,
-                DefaultCupertinoLocalizations.delegate,
-                DefaultWidgetsLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
               ],
+
               builder: (context, child) {
-                return ShadAppBuilder(child: child!);
+                return ShadAppBuilder(child: child ?? const SizedBox.shrink());
               },
             );
           },
