@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:warunika/core/widgets/global_app_bar.dart';
 import 'package:warunika/models/product.dart';
+import 'package:warunika/pages/kasir/screens/payment_screen.dart';
 import 'package:warunika/pages/kasir/widgets/cart_sheet.dart';
 import 'package:warunika/pages/kasir/widgets/category_tabs.dart';
 import 'package:warunika/pages/kasir/widgets/cart_bar.dart';
@@ -64,9 +65,7 @@ class _KasirScreenState extends State<KasirScreen> {
       cart: _cart,
       onChanged: () => setState(() {}),
       onAddVariant: _openOptions,
-      onPay: (total) {
-        debugPrint('Total dibayar: $total');
-      },
+      onPay: (_) => _openPayment(),
     );
   }
 
@@ -75,6 +74,13 @@ class _KasirScreenState extends State<KasirScreen> {
     if (position.pixels >= position.maxScrollExtent * 0.85 && !_isLoading) {
       _loadMore();
     }
+  }
+
+  void _openPayment() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PaymentScreen(cart: _cart)),
+    );
   }
 
   Future<void> _loadMore() async {
@@ -234,7 +240,7 @@ class _KasirScreenState extends State<KasirScreen> {
                 _openCart();
               },
               onCheckout: () {
-                // TODO: checkout
+                _openPayment();
               },
             ),
     );
