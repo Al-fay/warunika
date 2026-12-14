@@ -7,6 +7,7 @@ import 'package:warunika/pages/kasir/widgets/cart_bar.dart';
 import 'package:warunika/pages/kasir/widgets/kasir_search_bar.dart';
 import 'package:warunika/pages/kasir/widgets/product_card.dart';
 import 'package:warunika/pages/kasir/widgets/product_option_sheet.dart';
+import 'package:warunika/pages/kasir/widgets/scanner_page.dart';
 
 class KasirScreen extends StatefulWidget {
   const KasirScreen({super.key});
@@ -41,6 +42,7 @@ class _KasirScreenState extends State<KasirScreen> {
       category: category,
       price: price,
       stock: 24,
+      barcode: '${8990000000000 + i}',
     );
   }
 
@@ -57,7 +59,15 @@ class _KasirScreenState extends State<KasirScreen> {
   }
 
   void _openCart() {
-    showCartSheet(context, cart: _cart);
+    showCartSheet(
+      context,
+      cart: _cart,
+      onChanged: () => setState(() {}),
+      onAddVariant: _openOptions,
+      onPay: (total) {
+        debugPrint('Total dibayar: $total');
+      },
+    );
   }
 
   void _onScroll() {
@@ -101,6 +111,25 @@ class _KasirScreenState extends State<KasirScreen> {
     });
   }
 
+  Future<void> _scan() async {
+    final code = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => ScannerPage()),
+    );
+
+    if (code == null || !mounted) return;
+
+    final index = _products.indexWhere((p) => p.barcode == code);
+    if (index == -1) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Produk $code tidak ditemukan')));
+      return;
+    }
+
+    await _openOptions(_products[index]);
+  }
+
   // +/- pada kartu mengubah varian yang terakhir ditambahkan.
   void _changeQty(Product product, int delta) {
     setState(() {
@@ -136,9 +165,7 @@ class _KasirScreenState extends State<KasirScreen> {
           KasirSearchBar(
             cartCount: itemCount,
             onChanged: (value) => setState(() => _query = value),
-            onScan: () {
-              // TODO: buka scanner
-            },
+            onScan: _scan,
             onCart: () {
               _openCart();
             },

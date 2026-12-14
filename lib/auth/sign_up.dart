@@ -14,171 +14,190 @@ class SignUp extends StatelessWidget {
     final colors = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Daftar Akun')),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SvgPicture.asset(
-              'assets/cash.svg',
-              width: 100,
-              height: 100,
-              semanticsLabel: 'Cash Logo',
-            ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isSmallScreen = constraints.maxHeight < 700;
 
-            AppSpacing.sm,
-
-            Text(
-              'Daftar Akun Baru',
-              style: AppTypography.getText(
-                size: 24,
-                weight: FontWeight.bold,
-                color: colors.primary,
-              ),
-            ),
-
-            Text(
-              'Mulai Kelola kasir dan penjualan bisnismu secara\n'
-              'gratis dengan sinkronisasi cloud realtime',
-              textAlign: TextAlign.center,
-              style: AppTypography.getText(
-                size: 12,
-                weight: FontWeight.normal,
-                color: colors.foreground,
-              ),
-            ),
-
-            AppSpacing.lg,
-
-            // SIGN UP CARD
-            ShadCard(
-              width: 350,
-              footer: Column(
-                children: [
-                  ShadButton(
-                    width: double.infinity,
-                    leading: const Icon(Icons.send_sharp),
-                    onPressed: () {},
-                    child: const Text('Daftar Toko Sekarang'),
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    vertical: isSmallScreen ? 8 : 24,
+                    horizontal: 16,
                   ),
-
-                  AppSpacing.sm,
-
-                  Row(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: Divider(
-                          color: colors.border,
-                          thickness: 1,
-                          endIndent: 10,
+                      SvgPicture.asset(
+                        'assets/cash.svg',
+                        width: isSmallScreen ? 55 : 80,
+                        height: isSmallScreen ? 55 : 80,
+                      ),
+
+                      SizedBox(height: isSmallScreen ? 6 : 12),
+
+                      Text(
+                        'Daftar Akun Baru',
+                        style: AppTypography.getText(
+                          size: 24,
+                          weight: FontWeight.bold,
+                          color: colors.primary,
                         ),
                       ),
 
                       Text(
-                        'Atau Daftar Instan',
+                        'Mulai Kelola kasir dan penjualan bisnismu secara\n'
+                        'gratis dengan sinkronisasi cloud realtime',
+                        textAlign: TextAlign.center,
                         style: AppTypography.getText(
                           size: 12,
-                          weight: AppTypography.light,
-                          color: colors.mutedForeground,
+                          weight: FontWeight.normal,
+                          color: colors.foreground,
                         ),
                       ),
 
-                      Expanded(
-                        child: Divider(
-                          color: colors.border,
-                          thickness: 1,
-                          indent: 10,
+                      AppSpacing.lg,
+
+                      // SIGN UP CARD
+                      ShadCard(
+                        width: 350,
+                        footer: Column(
+                          children: [
+                            ShadButton(
+                              width: double.infinity,
+                              leading: const Icon(Icons.send_sharp),
+                              onPressed: () {},
+                              child: const Text('Daftar Toko Sekarang'),
+                            ),
+
+                            AppSpacing.sm,
+
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Divider(
+                                    color: colors.border,
+                                    thickness: 1,
+                                    endIndent: 10,
+                                  ),
+                                ),
+
+                                Text(
+                                  'Atau Daftar Instan',
+                                  style: AppTypography.getText(
+                                    size: 12,
+                                    weight: AppTypography.light,
+                                    color: colors.mutedForeground,
+                                  ),
+                                ),
+
+                                Expanded(
+                                  child: Divider(
+                                    color: colors.border,
+                                    thickness: 1,
+                                    indent: 10,
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            AppSpacing.sm,
+
+                            ShadButton.secondary(
+                              width: double.infinity,
+                              leading: const Icon(Icons.g_mobiledata),
+                              onPressed: () {},
+                              child: const Text('Daftar dengan Akun Google'),
+                            ),
+
+                            AppSpacing.xl,
+
+                            Text(
+                              'Sudah punya akun toko?',
+                              style: AppTypography.getText(
+                                size: 12,
+                                weight: AppTypography.regular,
+                                color: colors.mutedForeground,
+                              ),
+                            ),
+
+                            ShadButton.link(
+                              onPressed: () => context.push('/'),
+                              child: Text(
+                                'Masuk disini',
+                                style: AppTypography.getText(
+                                  size: 12,
+                                  weight: AppTypography.bold,
+                                  color: colors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        // FORM INPUT
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // NAMA LENGKAP
+                              _buildLabel('Nama Lengkap', colors.foreground),
+
+                              AppSpacing.sm,
+
+                              const ShadInput(
+                                placeholder: Text('Nama Lengkap Pengguna'),
+                                leading: Icon(Icons.person_outline),
+                              ),
+
+                              AppSpacing.md,
+
+                              // EMAIL
+                              _buildLabel('Email', colors.foreground),
+
+                              AppSpacing.sm,
+
+                              const ShadInput(
+                                placeholder: Text('example@mail.test'),
+                                leading: Icon(Icons.mail_outline),
+                              ),
+
+                              AppSpacing.md,
+
+                              // PASSWORD
+                              _buildLabel('Password', colors.foreground),
+
+                              AppSpacing.sm,
+
+                              const PasswordInput(placeholder: '********'),
+
+                              AppSpacing.md,
+
+                              // KONFIRMASI PASSWORD
+                              _buildLabel(
+                                'Konfirmasi Password',
+                                colors.foreground,
+                              ),
+
+                              AppSpacing.sm,
+
+                              const PasswordInput(placeholder: '********'),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
-
-                  AppSpacing.sm,
-
-                  ShadButton.secondary(
-                    width: double.infinity,
-                    leading: const Icon(Icons.g_mobiledata),
-                    onPressed: () {},
-                    child: const Text('Daftar dengan Akun Google'),
-                  ),
-
-                  AppSpacing.xl,
-
-                  Text(
-                    'Sudah punya akun toko?',
-                    style: AppTypography.getText(
-                      size: 12,
-                      weight: AppTypography.regular,
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-
-                  ShadButton.link(
-                    onPressed: () => context.push('/'),
-                    child: Text(
-                      'Masuk disini',
-                      style: AppTypography.getText(
-                        size: 12,
-                        weight: AppTypography.bold,
-                        color: colors.primary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              // FORM INPUT
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // NAMA LENGKAP
-                    _buildLabel('Nama Lengkap', colors.foreground),
-
-                    AppSpacing.sm,
-
-                    const ShadInput(
-                      placeholder: Text('Nama Lengkap Pengguna'),
-                      leading: Icon(Icons.person_outline),
-                    ),
-
-                    AppSpacing.md,
-
-                    // EMAIL
-                    _buildLabel('Email', colors.foreground),
-
-                    AppSpacing.sm,
-
-                    const ShadInput(
-                      placeholder: Text('example@mail.test'),
-                      leading: Icon(Icons.mail_outline),
-                    ),
-
-                    AppSpacing.md,
-
-                    // PASSWORD
-                    _buildLabel('Password', colors.foreground),
-
-                    AppSpacing.sm,
-
-                    const PasswordInput(placeholder: '********'),
-
-                    AppSpacing.md,
-
-                    // KONFIRMASI PASSWORD
-                    _buildLabel('Konfirmasi Password', colors.foreground),
-
-                    AppSpacing.sm,
-
-                    const PasswordInput(placeholder: '********'),
-                  ],
                 ),
               ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

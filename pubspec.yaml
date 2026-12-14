@@ -41,6 +41,7 @@ dependencies:
   shadcn_ui: ^0.61.2
   flutter_svg: ^2.5.1
   go_router: ^18.2.0
+  mobile_scanner: ^7.5.1
 
 dev_dependencies:
   flutter_test:

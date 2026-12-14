@@ -44,8 +44,8 @@ class _SignInState extends State<SignIn> {
               children: [
                 SvgPicture.asset(
                   'assets/cash.svg',
-                  width: 100,
-                  height: 100,
+                  width: 80,
+                  height: 80,
                   semanticsLabel: 'Cash Logo',
                 ),
 
@@ -202,7 +202,7 @@ class _SignInState extends State<SignIn> {
                             ),
                           ),
 
-                          AppSpacing.lg,
+                          AppSpacing.sm,
 
                           ShadInputFormField(
                             controller: _emailController,
@@ -239,7 +239,7 @@ class _SignInState extends State<SignIn> {
                             ),
                           ),
 
-                          AppSpacing.lg,
+                          AppSpacing.sm,
 
                           PasswordInput(
                             controller: _passwordController,

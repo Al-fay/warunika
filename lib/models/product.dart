@@ -7,6 +7,7 @@ class Product {
     required this.price,
     required this.stock,
     this.imageUrl,
+    this.barcode,
   });
 
   final int id;
@@ -16,6 +17,7 @@ class Product {
   final int price;
   final int stock;
   final String? imageUrl;
+  final String? barcode;
 }
 
 class CartItem {
@@ -45,4 +47,10 @@ String rupiah(int value) {
     (_) => '.',
   );
   return 'Rp $digits';
+}
+
+extension CartTotals on List<CartItem> {
+  int get subtotal => fold(0, (sum, e) => sum + e.total);
+  int get tax => (subtotal * 0.1).round();
+  int get grandTotal => subtotal + tax;
 }

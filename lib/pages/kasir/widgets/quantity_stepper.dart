@@ -3,6 +3,8 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'square_icon_button.dart';
 
+import 'package:warunika/core/theme/app_typography.dart';
+
 class QuantityStepper extends StatelessWidget {
   const QuantityStepper({
     super.key,
@@ -25,8 +27,7 @@ class QuantityStepper extends StatelessWidget {
           label: 'Kurangi',
           onTap: onMinus,
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+        Expanded(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
             transitionBuilder: (child, animation) => FadeTransition(
@@ -36,7 +37,13 @@ class QuantityStepper extends StatelessWidget {
             child: Text(
               '$qty',
               key: ValueKey(qty),
-              style: const TextStyle(fontSize: 16),
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              style: AppTypography.getText(
+                size: 15,
+                weight: AppTypography.semibold,
+                color: ShadTheme.of(context).colorScheme.foreground,
+              ),
             ),
           ),
         ),

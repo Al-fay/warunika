@@ -176,9 +176,9 @@ class _ProductOptionSheetState extends State<_ProductOptionSheet> {
           ),
           Divider(height: 1, color: colors.border),
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(20, 25, 20, 25),
             child: Row(
-              spacing: 12,
+              spacing: 10,
               children: [
                 SizedBox(
                   width: 128,
@@ -198,7 +198,7 @@ class _ProductOptionSheetState extends State<_ProductOptionSheet> {
                       foregroundColor: colors.primaryForeground,
                       minimumSize: const Size.fromHeight(48),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                     child: Text(
