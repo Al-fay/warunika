@@ -76,11 +76,12 @@ class _KasirScreenState extends State<KasirScreen> {
     }
   }
 
-  void _openPayment() {
-    Navigator.push(
+  Future<void> _openPayment() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => PaymentScreen(cart: _cart)),
     );
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadMore() async {

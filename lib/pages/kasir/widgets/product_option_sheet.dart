@@ -176,7 +176,7 @@ class _ProductOptionSheetState extends State<_ProductOptionSheet> {
           ),
           Divider(height: 1, color: colors.border),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 25, 20, 25),
+            padding: const EdgeInsets.all(20),
             child: Row(
               spacing: 10,
               children: [
@@ -202,7 +202,7 @@ class _ProductOptionSheetState extends State<_ProductOptionSheet> {
                       ),
                     ),
                     child: Text(
-                      'Tambah ke Pesanan • ${rupiah(_unitPrice * _qty)}',
+                      'Tambah ke Pesanan/n${rupiah(_unitPrice * _qty)}',
                       textAlign: TextAlign.center,
                     ),
                   ),
