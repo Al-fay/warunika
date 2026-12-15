@@ -3,8 +3,10 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/models/category.dart';
+import 'package:warunika/models/product.dart';
 import 'package:warunika/pages/product/widgets/category_card.dart';
 import 'package:warunika/pages/product/widgets/category_form_sheet.dart';
+import 'package:warunika/pages/product/widgets/product_tile.dart';
 
 class ProductManageScreen extends StatefulWidget {
   const ProductManageScreen({super.key});
@@ -51,6 +53,57 @@ class _ProductManageScreenState extends State<ProductManageScreen>
     ),
   ];
 
+  final List<Product> _products = [
+    const Product(
+      id: 1,
+      name: 'Kopi Susu Gula Aren',
+      description: '',
+      category: 'Kopi',
+      price: 22000,
+      stock: 24,
+    ),
+    const Product(
+      id: 2,
+      name: 'Americano Iced',
+      description: '',
+      category: 'Kopi',
+      price: 18000,
+      stock: 32,
+    ),
+    const Product(
+      id: 3,
+      name: 'Matcha Latte',
+      description: '',
+      category: 'Non-Kopi',
+      price: 24000,
+      stock: 4,
+    ),
+    const Product(
+      id: 4,
+      name: 'Nasi Goreng Spesial',
+      description: '',
+      category: 'Makanan',
+      price: 28000,
+      stock: 12,
+    ),
+    const Product(
+      id: 5,
+      name: 'Croissant Butter',
+      description: '',
+      category: 'Snack',
+      price: 20000,
+      stock: 8,
+    ),
+    const Product(
+      id: 6,
+      name: 'Kentang Goreng',
+      description: '',
+      category: 'Snack',
+      price: 15000,
+      stock: 2,
+    ),
+  ];
+
   Future<void> _addCategory() async {
     final result = await showCategoryFormSheet(
       context,
@@ -72,18 +125,8 @@ class _ProductManageScreenState extends State<ProductManageScreen>
       );
     }
 
-    final nextId =
-        _categories.fold<int>(0, (max, c) => c.id > max ? c.id : max) + 1;
-
     setState(() {
-      _categories.add(
-        Category(
-          id: nextId,
-          name: result.name,
-          icon: result.icon,
-          tone: result.tone,
-        ),
-      );
+      _categories.add(result);
     });
 
     ShadToaster.of(context).show(
@@ -216,17 +259,14 @@ class _ProductManageScreenState extends State<ProductManageScreen>
             weight: AppTypography.semibold,
           ),
           tabs: [
-            Tab(text: 'Produk (6)'),
+            Tab(text: 'Produk (${_products.length})'),
             Tab(text: 'Kategori (${_categories.length})'),
           ],
         ),
       ),
       body: TabBarView(
         controller: _tabController,
-        children: [
-          Center(child: Text('Daftar produk')),
-          _categoryTab(),
-        ],
+        children: [_productTab(), _categoryTab()],
       ),
     );
   }
@@ -269,6 +309,28 @@ class _ProductManageScreenState extends State<ProductManageScreen>
       },
       separatorBuilder: (_, _) => AppSpacing.sm,
       itemCount: _categories.length,
+    );
+  }
+
+  Widget _productTab() {
+    final colors = ShadTheme.of(context).colorScheme;
+
+    if (_products.isEmpty) {
+      return Center(
+        child: Text(
+          'Belum ada produk.\nTekan Tambah untuk membuat.',
+          textAlign: TextAlign.center,
+          style: AppTypography.getText(size: 14, color: colors.mutedForeground),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: EdgeInsets.all(16),
+      itemCount: _products.length,
+      separatorBuilder: (_, _) => AppSpacing.sm,
+      itemBuilder: (context, index) =>
+          ProductTile(product: _products[index], onEdit: () {}),
     );
   }
 }

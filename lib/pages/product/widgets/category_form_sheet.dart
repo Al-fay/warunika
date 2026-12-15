@@ -3,6 +3,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:warunika/core/theme/app_colors.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
+import 'package:warunika/core/utils/id.dart';
 import 'package:warunika/models/category.dart';
 
 Future<Category?> showCategoryFormSheet(
@@ -100,7 +101,7 @@ class _CategoryFormState extends State<_CategoryForm> {
     Navigator.pop(
       context,
       Category(
-        id: widget.initial?.id ?? 0,
+      id: widget.initial?.id ?? newId(),
         name: name,
         icon: _icon,
         tone: _tone,

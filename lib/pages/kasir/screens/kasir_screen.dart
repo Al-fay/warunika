@@ -37,7 +37,7 @@ class _KasirScreenState extends State<KasirScreen> {
     ];
     final (name, category, price) = menu[i % menu.length];
     return Product(
-      id: i,
+      id: 'p$i',
       name: i < menu.length ? name : '$name ${i ~/ menu.length + 1}',
       description: 'Deskripsi singkat $name',
       category: category,
