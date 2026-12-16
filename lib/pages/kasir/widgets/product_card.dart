@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:warunika/models/product.dart';
+import 'package:warunika/pages/product/widgets/product_image.dart';
 
 import 'quantity_stepper.dart';
 import 'square_icon_button.dart';
@@ -126,22 +127,11 @@ class ProductCard extends StatelessWidget {
 
   Widget _image(BuildContext context) {
     final colors = ShadTheme.of(context).colorScheme;
-    final placeholder = ColoredBox(
-      color: colors.muted,
-      child: Icon(LucideIcons.coffee, color: colors.mutedForeground, size: 32),
-    );
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (product.imageUrl case final url?)
-          Image.network(
-            url,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => placeholder,
-          )
-        else
-          placeholder,
+        ProductImage(fileName: product.imageUrl, cacheWidth: 400),
         Positioned(
           top: 6,
           left: 6,

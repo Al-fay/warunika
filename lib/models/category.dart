@@ -11,6 +11,7 @@ class Category {
     required this.iconKey,
     required this.tone,
     this.productCount = 0,
+    this.isActive = true,
   });
 
   final String id;
@@ -18,6 +19,7 @@ class Category {
   final String iconKey;
   final CategoryTone tone;
   final int productCount;
+  final bool isActive;
 
   IconData get icon => categoryIcons[iconKey] ?? LucideIcons.package;
 
@@ -29,6 +31,7 @@ class Category {
       tone:
           CategoryTone.values.asNameMap()[map['tone']] ?? CategoryTone.primary,
       productCount: (map['product_count'] as int?) ?? 0,
+      isActive: (map['is_active'] as int? ?? 1) == 1,
     );
   }
 
@@ -37,5 +40,6 @@ class Category {
     'name': name,
     'icon': iconKey,
     'tone': tone.name,
+    'is_active': isActive ? 1 : 0,
   };
 }

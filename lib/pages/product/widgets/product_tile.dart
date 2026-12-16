@@ -4,6 +4,7 @@ import 'package:warunika/core/theme/app_colors.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/models/product.dart';
+import 'package:warunika/pages/product/widgets/product_image.dart';
 
 class ProductTile extends StatelessWidget {
   const ProductTile({super.key, required this.product, required this.onEdit});
@@ -97,22 +98,11 @@ class ProductTile extends StatelessWidget {
   }
 
   Widget _thumbnail(ShadColorScheme colors) {
-    final placeholder = ColoredBox(
-      color: colors.muted,
-      child: Icon(LucideIcons.package, color: colors.mutedForeground),
-    );
-
     return ClipRRect(
       borderRadius: BorderRadiusGeometry.circular(12),
       child: SizedBox.square(
         dimension: 56,
-        child: product.imageUrl == null
-            ? placeholder
-            : Image.network(
-                product.imageUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => placeholder,
-              ),
+        child: ProductImage(fileName: product.imageUrl, cacheWidth: 200),
       ),
     );
   }

@@ -1,5 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:warunika/core/database/category_repository.dart';
+import 'package:warunika/core/database/product_repository.dart';
+import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/core/widgets/global_app_bar.dart';
+import 'package:warunika/models/category.dart';
 import 'package:warunika/models/product.dart';
 import 'package:warunika/pages/kasir/screens/payment_screen.dart';
 import 'package:warunika/pages/kasir/widgets/cart_sheet.dart';
@@ -9,6 +14,9 @@ import 'package:warunika/pages/kasir/widgets/kasir_search_bar.dart';
 import 'package:warunika/pages/kasir/widgets/product_card.dart';
 import 'package:warunika/pages/kasir/widgets/product_option_sheet.dart';
 import 'package:warunika/pages/kasir/widgets/scanner_page.dart';
+import 'package:warunika/core/database/data_events.dart';
+
+import 'dart:async';
 
 class KasirScreen extends StatefulWidget {
   const KasirScreen({super.key});
@@ -19,43 +27,33 @@ class KasirScreen extends StatefulWidget {
 
 class _KasirScreenState extends State<KasirScreen> {
   final ScrollController _scrollController = ScrollController();
-  final List<Product> _products = List.generate(20, _dummyProduct);
   final List<CartItem> _cart = [];
 
   String _query = '';
   String _category = 'Semua';
   bool _isGrid = true;
-  bool _isLoading = false;
 
-  // Data contoh, ganti dengan data dari repository.
-  static Product _dummyProduct(int i) {
-    const menu = [
-      ('Kopi Susu Gula Aren', 'Kopi', 22000),
-      ('Americano Iced', 'Kopi', 18000),
-      ('Matcha Latte', 'Non-Kopi', 24000),
-      ('Croissant Butter', 'Makanan', 20000),
-    ];
-    final (name, category, price) = menu[i % menu.length];
-    return Product(
-      id: 'p$i',
-      name: i < menu.length ? name : '$name ${i ~/ menu.length + 1}',
-      description: 'Deskripsi singkat $name',
-      category: category,
-      price: price,
-      stock: 24,
-      barcode: '${8990000000000 + i}',
-    );
-  }
+  final _categoryRepo = CategoryRepository();
+  final _productRepo = ProductRepository();
+  Timer? _debounce;
+  int _loadSeq = 0;
+
+  List<Product> _products = [];
+  List<Category> _categories = [];
+  bool _loading = true;
+  void _onCatalogChanged() => _load();
 
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_onScroll);
+    _load();
+    DataEvents.catalog.addListener(_onCatalogChanged);
   }
 
   @override
   void dispose() {
     _scrollController.dispose();
+    DataEvents.catalog.removeListener(_onCatalogChanged);
     super.dispose();
   }
 
@@ -69,10 +67,50 @@ class _KasirScreenState extends State<KasirScreen> {
     );
   }
 
-  void _onScroll() {
-    final position = _scrollController.position;
-    if (position.pixels >= position.maxScrollExtent * 0.85 && !_isLoading) {
-      _loadMore();
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(Duration(milliseconds: 300), () {
+      _query = value;
+      _load();
+    });
+  }
+
+  Future<void> _load() async {
+    final seq = ++_loadSeq;
+
+    try {
+      final categories = await _categoryRepo.getAll(onlyActive: true);
+
+      if (_category != 'Semua' && !categories.any((e) => e.name == _category)) {
+        _category = 'Semua';
+      }
+
+      final categoryId = categories
+          .where((e) => e.name == _category)
+          .firstOrNull
+          ?.id;
+
+      final products = await _productRepo.search(
+        query: _query,
+        categoryId: categoryId,
+        onlyActive: true,
+      );
+
+      if (!mounted || seq != _loadSeq) return;
+      setState(() {
+        _categories = categories;
+        _products = products;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted || seq != _loadSeq) return;
+      setState(() => _loading = false);
+      ShadToaster.of(context).show(
+        ShadToast.destructive(
+          title: const Text('Gagal memuat produk'),
+          description: const Text('Tarik layar ke bawah untuk mencoba lagi'),
+        ),
+      );
     }
   }
 
@@ -82,18 +120,6 @@ class _KasirScreenState extends State<KasirScreen> {
       MaterialPageRoute(builder: (_) => PaymentScreen(cart: _cart)),
     );
     if (mounted) setState(() {});
-  }
-
-  Future<void> _loadMore() async {
-    setState(() => _isLoading = true);
-    await Future.delayed(const Duration(seconds: 1));
-    if (!mounted) return;
-
-    setState(() {
-      final start = _products.length;
-      _products.addAll(List.generate(15, (i) => _dummyProduct(start + i)));
-      _isLoading = false;
-    });
   }
 
   int _qtyOf(Product product) => _cart
@@ -126,15 +152,30 @@ class _KasirScreenState extends State<KasirScreen> {
 
     if (code == null || !mounted) return;
 
-    final index = _products.indexWhere((p) => p.barcode == code);
-    if (index == -1) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Produk $code tidak ditemukan')));
+    final product = await _productRepo.getByBarcode(code, onlyActive: true);
+    if (!mounted) return;
+
+    if (product == null) {
+      ShadToaster.of(context).show(
+        ShadToast.destructive(
+          title: const Text('Produk tidak ditemukan'),
+          description: Text('Barcode $code belum terdaftar'),
+        ),
+      );
       return;
     }
 
-    await _openOptions(_products[index]);
+    if (product.stock - _qtyOf(product) <= 0) {
+      ShadToaster.of(context).show(
+        ShadToast.destructive(
+          title: const Text('Stok habis'),
+          description: Text('${product.name} tidak bisa ditambahkan'),
+        ),
+      );
+      return;
+    }
+
+    await _openOptions(product);
   }
 
   // +/- pada kartu mengubah varian yang terakhir ditambahkan.
@@ -148,15 +189,10 @@ class _KasirScreenState extends State<KasirScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = _products.where((p) {
-      return (_category == 'Semua' || p.category == _category) &&
-          p.name.toLowerCase().contains(_query.toLowerCase());
-    }).toList();
-
-    final counts = <String, int>{'Semua': _products.length};
-    for (final p in _products) {
-      counts[p.category] = (counts[p.category] ?? 0) + 1;
-    }
+    final counts = <String, int>{
+      'Semua': _categories.fold(0, (sum, c) => sum + c.productCount),
+      for (final c in _categories) c.name: c.productCount,
+    };
 
     final itemCount = _cart.fold(0, (sum, item) => sum + item.qty);
     final total = _cart.fold(0, (sum, item) => sum + item.total);
@@ -171,7 +207,7 @@ class _KasirScreenState extends State<KasirScreen> {
         children: [
           KasirSearchBar(
             cartCount: itemCount,
-            onChanged: (value) => setState(() => _query = value),
+            onChanged: _onSearchChanged,
             onScan: _scan,
             onCart: () {
               _openCart();
@@ -180,55 +216,59 @@ class _KasirScreenState extends State<KasirScreen> {
           CategoryTabs(
             counts: counts,
             selected: _category,
-            onSelected: (value) => setState(() => _category = value),
+            onSelected: (value) {
+              _category = value;
+              _load();
+            },
             isGrid: _isGrid,
             onToggleView: () => setState(() => _isGrid = !_isGrid),
           ),
           Expanded(
-            child: Scrollbar(
-              controller: _scrollController,
-              child: CustomScrollView(
-                controller: _scrollController,
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.all(12),
-                    sliver: SliverGrid.builder(
-                      itemCount: visible.length,
-                      gridDelegate: _isGrid
-                          ? const SliverGridDelegateWithMaxCrossAxisExtent(
-                              maxCrossAxisExtent: 220,
-                              mainAxisExtent: 280,
-                              crossAxisSpacing: 10,
-                              mainAxisSpacing: 10,
-                            )
-                          : const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 1,
-                              mainAxisExtent: 128,
-                              mainAxisSpacing: 10,
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _products.isEmpty
+                ? _emptyState(counts['Semua'] == 0)
+                : RefreshIndicator(
+                    onRefresh: _load,
+                    child: Scrollbar(
+                      controller: _scrollController,
+                      child: CustomScrollView(
+                        controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.all(12),
+                            sliver: SliverGrid.builder(
+                              itemCount: _products.length,
+                              gridDelegate: _isGrid
+                                  ? const SliverGridDelegateWithMaxCrossAxisExtent(
+                                      maxCrossAxisExtent: 220,
+                                      mainAxisExtent: 280,
+                                      crossAxisSpacing: 10,
+                                      mainAxisSpacing: 10,
+                                    )
+                                  : const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 1,
+                                      mainAxisExtent: 128,
+                                      mainAxisSpacing: 10,
+                                    ),
+                              itemBuilder: (context, index) {
+                                final product = _products[index];
+                                return ProductCard(
+                                  product: product,
+                                  qty: _qtyOf(product),
+                                  isGrid: _isGrid,
+                                  onOptions: () => _openOptions(product),
+                                  onPlus: () => _changeQty(product, 1),
+                                  onMinus: () => _changeQty(product, -1),
+                                );
+                              },
                             ),
-                      itemBuilder: (context, index) {
-                        final product = visible[index];
-                        return ProductCard(
-                          product: product,
-                          qty: _qtyOf(product),
-                          isGrid: _isGrid,
-                          onOptions: () => _openOptions(product),
-                          onPlus: () => _changeQty(product, 1),
-                          onMinus: () => _changeQty(product, -1),
-                        );
-                      },
-                    ),
-                  ),
-                  if (_isLoading)
-                    const SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Center(child: CircularProgressIndicator()),
+                          ),
+                        ],
                       ),
                     ),
-                ],
-              ),
-            ),
+                  ),
           ),
         ],
       ),
@@ -244,6 +284,20 @@ class _KasirScreenState extends State<KasirScreen> {
                 _openPayment();
               },
             ),
+    );
+  }
+
+  Widget _emptyState(bool noProductsAtAll) {
+    final colors = ShadTheme.of(context).colorScheme;
+
+    return Center(
+      child: Text(
+        noProductsAtAll
+            ? 'Belum ada produk.\nTambahkan di Pengaturan > Kelola Produk.'
+            : 'Tidak ada produk yang cocok',
+        textAlign: TextAlign.center,
+        style: AppTypography.getText(size: 14, color: colors.mutedForeground),
+      ),
     );
   }
 }

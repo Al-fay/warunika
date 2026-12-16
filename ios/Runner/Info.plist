@@ -68,5 +68,7 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Kamera dipakai untuk scan barcode produk</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Memilih foto produk dari galeri</string>
 </dict>
 </plist>

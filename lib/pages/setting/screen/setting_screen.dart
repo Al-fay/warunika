@@ -80,7 +80,7 @@ class SettingScreen extends StatelessWidget {
                 onTap: () => _soon(context, "Keamanan & Kata Sandi"),
               ),
               MenuItem(
-                icon: LucideIcons.lock,
+                icon: LucideIcons.info,
                 title: "Bantuan & Pusat Panduan",
                 onTap: () => _soon(context, "Bantuan & Pusat Panduan"),
               ),

@@ -2,10 +2,11 @@ class Product {
   const Product({
     required this.id,
     required this.name,
-    required this.description,
+    required this.categoryId,
     required this.category,
     required this.price,
     required this.stock,
+    this.description = '',
     this.imageUrl,
     this.barcode,
   });
@@ -13,11 +14,37 @@ class Product {
   final String id;
   final String name;
   final String description;
+  final String categoryId;
   final String category;
   final int price;
   final int stock;
   final String? imageUrl;
   final String? barcode;
+
+  factory Product.fromMap(Map<String, Object?> map) {
+    return Product(
+      id: map['id'] as String,
+      name: map['name'] as String,
+      categoryId: map['category_id'] as String,
+      category: map['category_name'] as String,
+      price: map['price'] as int,
+      stock: map['stock'] as int,
+      description: map['description'] as String,
+      barcode: map['barcode'] as String?,
+      imageUrl: map['image_url'] as String?,
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'name': name,
+    'description': description,
+    'category_id': categoryId,
+    'price': price,
+    'stock': stock,
+    'barcode': barcode,
+    'image_url': imageUrl,
+  };
 }
 
 class CartItem {

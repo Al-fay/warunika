@@ -3,8 +3,9 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:warunika/core/theme/app_colors.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
-import 'package:warunika/core/utils/id.dart';
+import 'package:warunika/core/utils/category_icons.dart';
 import 'package:warunika/models/category.dart';
+import 'package:warunika/core/utils/id.dart';
 
 Future<Category?> showCategoryFormSheet(
   BuildContext context, {
@@ -26,39 +27,7 @@ Future<Category?> showCategoryFormSheet(
   );
 }
 
-const _icons = <IconData>[
-  LucideIcons.package,
-  LucideIcons.tag,
-  LucideIcons.store,
-  LucideIcons.shoppingBasket,
-  LucideIcons.gift,
-  LucideIcons.coffee,
-  LucideIcons.cupSoda,
-  LucideIcons.utensils,
-  LucideIcons.croissant,
-  LucideIcons.cake,
-  LucideIcons.wrench,
-  LucideIcons.car,
-  LucideIcons.bike,
-  LucideIcons.fuel,
-  LucideIcons.cog,
-  LucideIcons.hammer,
-  LucideIcons.scissors,
-  LucideIcons.zap,
-  LucideIcons.droplets,
-  LucideIcons.printer,
-  LucideIcons.key,
-  LucideIcons.shirt,
-  LucideIcons.smartphone,
-  LucideIcons.laptop,
-  LucideIcons.camera,
-  LucideIcons.pill,
-  LucideIcons.stethoscope,
-  LucideIcons.bookOpen,
-  LucideIcons.graduationCap,
-  LucideIcons.dumbbell,
-  LucideIcons.truck,
-];
+final _iconKeys = categoryIcons.keys.toList();
 
 class _CategoryForm extends StatefulWidget {
   const _CategoryForm({this.initial, required this.isDuplicate, this.onDelete});
@@ -75,9 +44,10 @@ class _CategoryFormState extends State<_CategoryForm> {
   late final _nameController = TextEditingController(
     text: widget.initial?.name,
   );
-  late IconData _icon = widget.initial?.icon ?? _icons.first;
+  late String _icon = widget.initial?.iconKey ?? _iconKeys.first;
   late CategoryTone _tone = widget.initial?.tone ?? CategoryTone.primary;
   String? _error;
+  late bool _active = widget.initial?.isActive ?? true;
 
   @override
   void dispose() {
@@ -101,11 +71,12 @@ class _CategoryFormState extends State<_CategoryForm> {
     Navigator.pop(
       context,
       Category(
-      id: widget.initial?.id ?? newId(),
+        id: widget.initial?.id ?? generateId(),
         name: name,
-        icon: _icon,
+        iconKey: _icon,
         tone: _tone,
         productCount: widget.initial?.productCount ?? 0,
+        isActive: _active,
       ),
     );
   }
@@ -160,9 +131,9 @@ class _CategoryFormState extends State<_CategoryForm> {
             height: 48,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: _icons.length,
+              itemCount: _iconKeys.length,
               separatorBuilder: (_, _) => AppSpacing.smH,
-              itemBuilder: (context, index) => _iconOption(_icons[index]),
+              itemBuilder: (context, index) => _iconOption(_iconKeys[index]),
             ),
           ),
           AppSpacing.md,
@@ -172,6 +143,13 @@ class _CategoryFormState extends State<_CategoryForm> {
             children: [
               for (final tone in CategoryTone.values) _toneOption(tone),
             ],
+          ),
+          AppSpacing.md,
+          ShadSwitch(
+            value: _active,
+            onChanged: (value) => setState(() => _active = value),
+            label: Text('Kategori Aktif'),
+            sublabel: Text('Kategori nonaktif tidak tampil di kasir'),
           ),
           AppSpacing.lg,
           ShadButton(
@@ -208,13 +186,14 @@ class _CategoryFormState extends State<_CategoryForm> {
     );
   }
 
-  Widget _iconOption(IconData icon) {
+  Widget _iconOption(String key) {
     final colors = ShadTheme.of(context).colorScheme;
-    final selected = icon == _icon;
+    final selected = key == _icon;
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => setState(() => _icon = icon),
+      onTap: () => setState(() => _icon = key),
+
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         width: 48,
@@ -224,7 +203,10 @@ class _CategoryFormState extends State<_CategoryForm> {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: selected ? colors.primary : colors.border),
         ),
-        child: Icon(icon, color: selected ? colors.primary : null),
+        child: Icon(
+          categoryIcons[key],
+          color: selected ? colors.primary : null,
+        ),
       ),
     );
   }

@@ -1,12 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:warunika/core/database/category_repository.dart';
+import 'package:warunika/core/database/product_repository.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/models/category.dart';
 import 'package:warunika/models/product.dart';
 import 'package:warunika/pages/product/widgets/category_card.dart';
 import 'package:warunika/pages/product/widgets/category_form_sheet.dart';
+import 'package:warunika/pages/product/widgets/product_form_sheet.dart';
 import 'package:warunika/pages/product/widgets/product_tile.dart';
+import 'package:warunika/core/utils/image_storage.dart';
+
+import 'dart:async';
 
 class ProductManageScreen extends StatefulWidget {
   const ProductManageScreen({super.key});
@@ -22,87 +28,76 @@ class _ProductManageScreenState extends State<ProductManageScreen>
     vsync: this,
   );
 
-  final List<Category> _categories = [
-    const Category(
-      id: 1,
-      name: 'Kopi',
-      icon: LucideIcons.coffee,
-      tone: CategoryTone.primary,
-      productCount: 2,
-    ),
-    const Category(
-      id: 2,
-      name: 'Non-Kopi',
-      icon: LucideIcons.cupSoda,
-      tone: CategoryTone.secondary,
-      productCount: 1,
-    ),
-    const Category(
-      id: 3,
-      name: 'Makanan',
-      icon: LucideIcons.utensils,
-      tone: CategoryTone.tertiary,
-      productCount: 1,
-    ),
-    const Category(
-      id: 4,
-      name: 'Snack',
-      icon: LucideIcons.croissant,
-      tone: CategoryTone.primary,
-      productCount: 2,
-    ),
-  ];
+  final _categoryRepo = CategoryRepository();
+  final _productRepo = ProductRepository();
+  final _searchController = TextEditingController();
+  Timer? _debounce;
+  int _loadSeq = 0;
 
-  final List<Product> _products = [
-    const Product(
-      id: 1,
-      name: 'Kopi Susu Gula Aren',
-      description: '',
-      category: 'Kopi',
-      price: 22000,
-      stock: 24,
-    ),
-    const Product(
-      id: 2,
-      name: 'Americano Iced',
-      description: '',
-      category: 'Kopi',
-      price: 18000,
-      stock: 32,
-    ),
-    const Product(
-      id: 3,
-      name: 'Matcha Latte',
-      description: '',
-      category: 'Non-Kopi',
-      price: 24000,
-      stock: 4,
-    ),
-    const Product(
-      id: 4,
-      name: 'Nasi Goreng Spesial',
-      description: '',
-      category: 'Makanan',
-      price: 28000,
-      stock: 12,
-    ),
-    const Product(
-      id: 5,
-      name: 'Croissant Butter',
-      description: '',
-      category: 'Snack',
-      price: 20000,
-      stock: 8,
-    ),
-    const Product(
-      id: 6,
-      name: 'Kentang Goreng',
-      description: '',
-      category: 'Snack',
-      price: 15000,
-      stock: 2,
-    ),
-  ];
+  String _query = '';
+  String? _filterCategoryId;
+  int _totalProducts = 0;
+
+  List<Category> _categories = [];
+  List<Product> _products = [];
+  bool _loading = true;
+  bool _isBarcodeTaken(String barcode, {String? exceptId}) =>
+      _products.any((p) => p.id != exceptId && p.barcode == barcode);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final seq = ++_loadSeq;
+
+    try {
+      final categories = await _categoryRepo.getAll();
+
+      if (_filterCategoryId != null &&
+          !categories.any((c) => c.id == _filterCategoryId)) {
+        _filterCategoryId = null;
+      }
+
+      final products = await _productRepo.search(
+        query: _query,
+        categoryId: _filterCategoryId,
+      );
+      final total = await _productRepo.count();
+
+      if (!mounted || seq != _loadSeq) return;
+
+      setState(() {
+        _categories = categories;
+        _products = products;
+        _totalProducts = total;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted || seq != _loadSeq) return;
+      setState(() => _loading = false);
+      _showError('Gagal memuat data');
+    }
+  }
+
+  void _showError(String message) {
+    ShadToaster.of(context).show(
+      ShadToast.destructive(
+        title: const Text('Terjadi kesalahan'),
+        description: Text(message),
+      ),
+    );
+  }
+
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(Duration(milliseconds: 300), () {
+      _query = value;
+      _load();
+    });
+  }
 
   Future<void> _addCategory() async {
     final result = await showCategoryFormSheet(
@@ -112,22 +107,15 @@ class _ProductManageScreenState extends State<ProductManageScreen>
     );
     if (result == null || !mounted) return;
 
-    final exists = _categories.any(
-      (e) => e.name.toLowerCase() == result.name.toLowerCase(),
-    );
-
-    if (exists) {
-      ShadToaster.of(context).show(
-        ShadToast.destructive(
-          title: Text('Gagal menambah data'),
-          description: Text('Kategori ${result.name} sudah ada'),
-        ),
-      );
+    try {
+      await _categoryRepo.insert(result);
+    } on DuplicateNameException {
+      _showError('Kategori ${result.name} sudah ada');
+      return;
     }
 
-    setState(() {
-      _categories.add(result);
-    });
+    await _load();
+    if (!mounted) return;
 
     ShadToaster.of(context).show(
       ShadToast(
@@ -149,28 +137,57 @@ class _ProductManageScreenState extends State<ProductManageScreen>
     );
     if (result == null || !mounted) return;
 
-    setState(() {
-      final index = _categories.indexWhere((e) => e.id == category.id);
-      _categories[index] = result;
-    });
+    if (category.isActive && !result.isActive && category.productCount > 0) {
+      final ok = await showShadDialog(
+        context: context,
+        builder: (builder) => ShadDialog.alert(
+          title: Text('Nonaktifkan kategori?'),
+          description: Text(
+            '${category.productCount} produk di ${category.name} '
+            'tidak akan tampil di kasir.',
+          ),
+          actions: [
+            ShadButton.outline(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text('Batal'),
+            ),
+            ShadButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text('Nonaktifkan'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
 
-    ShadToaster.of(context).show(
-      ShadToast(
-        title: const Text('Berhasil'),
-        description: Text('Kategori ${result.name} diperbarui'),
-      ),
+    try {
+      await _categoryRepo.update(result);
+    } on DuplicateNameException {
+      _showError('Kategori ${result.name} sudah ada');
+      return;
+    }
+
+    await _load();
+    debugPrint(
+      'DB: ${_categories.firstWhere((c) => c.id == result.id).isActive}',
     );
+    if (!mounted) return;
+
+    final statusChanged = category.isActive != result.isActive;
+    final text = statusChanged
+        ? 'Kategori ${result.name} ${result.isActive ? 'diaktifkan' : 'dinonaktifkan'}'
+        : 'Kategori ${result.name} diperbarui';
+
+    ShadToaster.of(
+      context,
+    ).show(ShadToast(title: const Text('Berhasil'), description: Text(text)));
   }
 
   Future<bool> _deleteCategory(Category category) async {
     if (category.productCount > 0) {
-      ShadToaster.of(context).show(
-        ShadToast.destructive(
-          title: const Text('Tidak bisa dihapus'),
-          description: Text(
-            '${category.name} masih punya ${category.productCount} produk',
-          ),
-        ),
+      _showError(
+        '${category.name} masih punya ${category.productCount} produk',
       );
       return false;
     }
@@ -178,28 +195,145 @@ class _ProductManageScreenState extends State<ProductManageScreen>
     final confirmed = await showShadDialog<bool>(
       context: context,
       builder: (dialogContext) => ShadDialog.alert(
-        title: Text('Hapus Kategori'),
-        description: Text('${category.name} akan dihapus permanen'),
+        title: const Text('Hapus kategori?'),
+        description: Text('${category.name} akan dihapus permanen.'),
         actions: [
           ShadButton.outline(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text("Batal"),
+            child: const Text('Batal'),
           ),
           ShadButton.destructive(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text('Hapus'),
+            child: const Text('Hapus'),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return false;
 
-    setState(() => _categories.removeWhere((e) => e.id == category.id));
+    try {
+      await _categoryRepo.delete(category.id);
+    } on CategoryInUseException {
+      _showError('${category.name} masih dipakai produk');
+      return false;
+    }
+
+    await _load();
+    if (!mounted) return true;
 
     ShadToaster.of(context).show(
       ShadToast(
-        title: Text('Berhasil'),
+        title: const Text('Berhasil'),
         description: Text('${category.name} berhasil dihapus'),
+      ),
+    );
+    return true;
+  }
+
+  Future<void> _addProduct() async {
+    final active = _categories.where((c) => c.isActive).toList();
+
+    if (active.isEmpty) {
+      _showError('Belum ada kategori aktif. Buat atau aktifkan dulu');
+      _tabController.animateTo(1);
+      return;
+    }
+
+    final result = await showProductFormSheet(
+      context,
+      categories: _categories,
+      isBarcodeTaken: _isBarcodeTaken,
+    );
+    if (result == null || !mounted) return;
+
+    try {
+      await _productRepo.insert(result);
+    } on DuplicateBarcodeException {
+      await ImageStorage.instance.delete(result.imageUrl);
+      _showError('Barcode sudah dipakai pada produk lain');
+      return;
+    }
+
+    await _load();
+    if (!mounted) return;
+
+    ShadToaster.of(context).show(
+      ShadToast(
+        title: const Text('Berhasil'),
+        description: Text('${result.name} ditambahkan'),
+      ),
+    );
+  }
+
+  Future<void> _editProduct(Product product) async {
+    final result = await showProductFormSheet(
+      context,
+      initial: product,
+      categories: _categories
+          .where((c) => c.isActive || c.id == product.categoryId)
+          .toList(),
+      isBarcodeTaken: (barcode) =>
+          _isBarcodeTaken(barcode, exceptId: product.id),
+      onDelete: () => _deleteProduct(product),
+    );
+
+    if (result == null || !mounted) return;
+
+    try {
+      await _productRepo.update(result);
+    } on DuplicateBarcodeException {
+      if (result.imageUrl != product.imageUrl) {
+        await ImageStorage.instance.delete(result.imageUrl);
+      }
+      _showError('Barcode sudah dipakai pada produk lain');
+      return;
+    }
+
+    if (product.imageUrl != result.imageUrl) {
+      await ImageStorage.instance.delete(product.imageUrl);
+    }
+
+    await _load();
+    if (!mounted) return;
+
+    ShadToaster.of(context).show(
+      ShadToast(
+        title: const Text('Berhasil'),
+        description: Text('${result.name} diperbarui'),
+      ),
+    );
+  }
+
+  Future<bool> _deleteProduct(Product product) async {
+    final confirmed = await showShadDialog<bool>(
+      context: context,
+      builder: (dialogContext) => ShadDialog.alert(
+        title: const Text('Hapus produk?'),
+        description: Text('${product.name} akan dihapus permanen.'),
+        actions: [
+          ShadButton.outline(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          ShadButton.destructive(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return false;
+
+    await _productRepo.delete(product.id);
+    await ImageStorage.instance.delete(product.imageUrl);
+
+    await _load();
+    if (!mounted) return true;
+
+    ShadToaster.of(context).show(
+      ShadToast(
+        title: const Text('Berhasil'),
+        description: Text('${product.name} berhasil dihapus'),
       ),
     );
     return true;
@@ -208,6 +342,8 @@ class _ProductManageScreenState extends State<ProductManageScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _debounce?.cancel();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -259,30 +395,22 @@ class _ProductManageScreenState extends State<ProductManageScreen>
             weight: AppTypography.semibold,
           ),
           tabs: [
-            Tab(text: 'Produk (${_products.length})'),
+            Tab(text: 'Produk ($_totalProducts)'),
             Tab(text: 'Kategori (${_categories.length})'),
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [_productTab(), _categoryTab()],
-      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : TabBarView(
+              controller: _tabController,
+              children: [_productTab(), _categoryTab()],
+            ),
     );
   }
 
   void _onAdd() {
-    if (_tabController.index == 1) {
-      _addCategory();
-      return;
-    }
-
-    ShadToaster.of(context).show(
-      const ShadToast(
-        title: Text('Tambah Produk'),
-        description: Text('Form segera dibuat'),
-      ),
-    );
+    _tabController.index == 1 ? _addCategory() : _addProduct();
   }
 
   Widget _categoryTab() {
@@ -313,24 +441,95 @@ class _ProductManageScreenState extends State<ProductManageScreen>
   }
 
   Widget _productTab() {
+    return Column(
+      children: [
+        _productFilters(),
+        Expanded(child: _productList()),
+      ],
+    );
+  }
+
+  Widget _productList() {
     final colors = ShadTheme.of(context).colorScheme;
 
     if (_products.isEmpty) {
+      final message = _totalProducts == 0
+          ? 'Belum ada produk.\nTekan Tambah untuk membuat.'
+          : 'Tidak ada produk yang cocok.';
+
       return Center(
         child: Text(
-          'Belum ada produk.\nTekan Tambah untuk membuat.',
+          message,
           textAlign: TextAlign.center,
-          style: AppTypography.getText(size: 14, color: colors.mutedForeground),
+          style: AppTypography.getText(color: colors.mutedForeground, size: 14),
         ),
       );
     }
 
     return ListView.separated(
-      padding: EdgeInsets.all(16),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.all(16),
       itemCount: _products.length,
       separatorBuilder: (_, _) => AppSpacing.sm,
-      itemBuilder: (context, index) =>
-          ProductTile(product: _products[index], onEdit: () {}),
+      itemBuilder: (context, index) => ProductTile(
+        product: _products[index],
+        onEdit: () => _editProduct(_products[index]),
+      ),
+    );
+  }
+
+  Widget _productFilters() {
+    final colors = ShadTheme.of(context).colorScheme;
+    final options = <(String, String?)>[
+      ('Semua', null),
+      for (final c in _categories) (c.name, c.id),
+    ];
+
+    return Padding(
+      padding: EdgeInsetsGeometry.fromLTRB(16, 12, 16, 0),
+      child: Column(
+        children: [
+          ShadInput(
+            controller: _searchController,
+            placeholder: Text('Cari nama atau barcode'),
+            leading: Icon(LucideIcons.search, size: 18),
+            onChanged: _onSearchChanged,
+          ),
+          AppSpacing.sm,
+          SizedBox(
+            height: 40,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              separatorBuilder: (_, _) => AppSpacing.smH,
+              itemCount: options.length,
+              itemBuilder: (context, index) {
+                final (label, id) = options[index];
+                final selected = id == _filterCategoryId;
+
+                return ChoiceChip(
+                  label: Text(label),
+                  selected: selected,
+                  showCheckmark: false,
+                  selectedColor: colors.primary,
+                  backgroundColor: colors.card,
+                  side: BorderSide(
+                    color: selected ? colors.primary : colors.border,
+                  ),
+                  labelStyle: TextStyle(
+                    color: selected
+                        ? colors.primaryForeground
+                        : colors.foreground,
+                  ),
+                  onSelected: (_) {
+                    setState(() => _filterCategoryId = id);
+                    _load();
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
