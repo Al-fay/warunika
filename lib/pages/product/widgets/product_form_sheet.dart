@@ -66,6 +66,7 @@ class _ProductFormState extends State<_ProductForm> {
   );
   final _picker = ImagePicker();
   late String? _imageName = widget.initial?.imageUrl;
+  late bool _active = widget.initial?.isActive ?? true;
 
   final List<String> _created = [];
   bool _submitted = false;
@@ -132,6 +133,7 @@ class _ProductFormState extends State<_ProductForm> {
         description: _description.text.trim(),
         barcode: barcode.isEmpty ? null : barcode,
         imageUrl: _imageName,
+        isActive: _active,
       ),
     );
   }
@@ -218,97 +220,108 @@ class _ProductFormState extends State<_ProductForm> {
     final colors = ShadTheme.of(context).colorScheme;
     final isEdit = widget.initial != null;
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        0,
-        16,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            isEdit ? 'Edit Produk' : 'Tambah Produk',
-            style: AppTypography.getText(
-              size: 18,
-              weight: AppTypography.bold,
-              color: colors.foreground,
-            ),
-          ),
-          AppSpacing.sm,
-          _imagePicker(),
-          AppSpacing.md,
-          _field(
-            'Nama Produk',
-            'name',
-            _name,
-            placeholder: 'Contoh: Ice Cappucino',
-          ),
-          _categoryPicker(),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
-            children: [
-              Expanded(
-                flex: 3,
-                child: _field(
-                  'Harga',
-                  'price',
-                  _price,
-                  placeholder: '0',
-                  digitsOnly: true,
-                  maxLength: 9,
-                  prefix: 'Rp',
-                ),
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              isEdit ? 'Edit Produk' : 'Tambah Produk',
+              style: AppTypography.getText(
+                size: 18,
+                weight: AppTypography.bold,
+                color: colors.foreground,
               ),
-              Expanded(
-                flex: 2,
-                child: _field(
-                  'Stok',
-                  'stock',
-                  _stock,
-                  placeholder: '0',
-                  digitsOnly: true,
-                  maxLength: 6,
+            ),
+            AppSpacing.sm,
+            _imagePicker(),
+            AppSpacing.md,
+            _field(
+              'Nama Produk',
+              'name',
+              _name,
+              placeholder: 'Contoh: Ice Cappucino',
+            ),
+            _categoryPicker(),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: _field(
+                    'Harga',
+                    'price',
+                    _price,
+                    placeholder: '0',
+                    digitsOnly: true,
+                    maxLength: 9,
+                    prefix: 'Rp',
+                  ),
                 ),
+                Expanded(
+                  flex: 2,
+                  child: _field(
+                    'Stok',
+                    'stock',
+                    _stock,
+                    placeholder: '0',
+                    digitsOnly: true,
+                    maxLength: 6,
+                  ),
+                ),
+              ],
+            ),
+            _field(
+              'Barcode (opsional)',
+              'barcode',
+              _barcode,
+              placeholder: 'Ketik atau scan',
+              trailing: IconButton(
+                tooltip: 'Scan barcode',
+                icon: const Icon(LucideIcons.qrCode, size: 18),
+                onPressed: _scan,
+              ),
+            ),
+            _field(
+              'Deskripsi (opsional)',
+              'description',
+              _description,
+              placeholder: 'Keterangan singkat',
+            ),
+            AppSpacing.sm,
+            ShadSwitch(
+              value: _active,
+              onChanged: (v) => setState(() => _active = v),
+              label: Text('Produk aktif'),
+              sublabel: Text('Produk nonaktif tidak tampil di kasir'),
+            ),
+            AppSpacing.md,
+            ShadButton(
+              height: 48,
+              onPressed: _submit,
+              child: Text(isEdit ? "Simpan Perubahan" : "Simpan Produk"),
+            ),
+            if (isEdit && widget.onDelete != null) ...[
+              AppSpacing.sm,
+              ShadButton.ghost(
+                height: 48,
+                foregroundColor: colors.destructive,
+                leading: Icon(LucideIcons.trash2, size: 18),
+                onPressed: _delete,
+                child: Text('Hapus Produk'),
               ),
             ],
-          ),
-          _field(
-            'Barcode (opsional)',
-            'barcode',
-            _barcode,
-            placeholder: 'Ketik atau scan',
-            trailing: IconButton(
-              tooltip: 'Scan barcode',
-              icon: const Icon(LucideIcons.qrCode, size: 18),
-              onPressed: _scan,
-            ),
-          ),
-          _field(
-            'Deskripsi (opsional)',
-            'description',
-            _description,
-            placeholder: 'Keterangan singkat',
-          ),
-          AppSpacing.sm,
-          ShadButton(
-            height: 48,
-            onPressed: _submit,
-            child: Text(isEdit ? "Simpan Perubahan" : "Simpan Produk"),
-          ),
-          if (isEdit && widget.onDelete != null) ...[
-            AppSpacing.sm,
-            ShadButton.ghost(
-              height: 48,
-              foregroundColor: colors.destructive,
-              leading: Icon(LucideIcons.trash2, size: 18),
-              onPressed: _delete,
-              child: Text('Hapus Produk'),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }

@@ -9,6 +9,7 @@ class Product {
     this.description = '',
     this.imageUrl,
     this.barcode,
+    this.isActive = true,
   });
 
   final String id;
@@ -20,6 +21,7 @@ class Product {
   final int stock;
   final String? imageUrl;
   final String? barcode;
+  final bool isActive;
 
   factory Product.fromMap(Map<String, Object?> map) {
     return Product(
@@ -32,6 +34,7 @@ class Product {
       description: map['description'] as String,
       barcode: map['barcode'] as String?,
       imageUrl: map['image_url'] as String?,
+      isActive: (map['is_active'] as int? ?? 1) == 1,
     );
   }
 
@@ -44,6 +47,7 @@ class Product {
     'stock': stock,
     'barcode': barcode,
     'image_url': imageUrl,
+    'is_active': isActive ? 1 : 0,
   };
 }
 

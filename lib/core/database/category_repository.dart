@@ -18,12 +18,13 @@ class CategoryRepository {
     final db = await _db;
 
     final where = onlyActive ? 'WHERE c.is_active = 1' : '';
+    final productFilter = onlyActive ? 'AND p.is_active = 1' : '';
 
     final rows = await db.rawQuery('''
       SELECT c.id, c.name, c.icon, c.tone, c.is_active,
        COUNT(p.id) AS product_count
       FROM categories c
-      LEFT JOIN products p ON p.category_id = c.id
+      LEFT JOIN products p ON p.category_id = c.id $productFilter
       $where
       GROUP BY c.id
       ORDER BY c.name COLLATE NOCASE

@@ -91,83 +91,89 @@ class _CategoryFormState extends State<_CategoryForm> {
     final colors = ShadTheme.of(context).colorScheme;
     final isEdit = widget.initial != null;
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        0,
-        16,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            isEdit ? 'Edit Kategori' : 'Tambah Kategori',
-            style: AppTypography.getText(
-              size: 18,
-              weight: AppTypography.bold,
-              color: colors.foreground,
-            ),
-          ),
-          AppSpacing.md,
-          _label('Nama Kategori'),
-          ShadInput(
-            controller: _nameController,
-            placeholder: Text("Contoh: Minuman Dingin"),
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
-          ),
-          if (_error != null) ...[
-            AppSpacing.xs,
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Text(
-              _error!,
-              style: AppTypography.getText(size: 12, color: colors.destructive),
+              isEdit ? 'Edit Kategori' : 'Tambah Kategori',
+              style: AppTypography.getText(
+                size: 18,
+                weight: AppTypography.bold,
+                color: colors.foreground,
+              ),
             ),
-          ],
-          AppSpacing.md,
-          _label('Ikon'),
-          SizedBox(
-            height: 48,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _iconKeys.length,
-              separatorBuilder: (_, _) => AppSpacing.smH,
-              itemBuilder: (context, index) => _iconOption(_iconKeys[index]),
+            AppSpacing.md,
+            _label('Nama Kategori'),
+            ShadInput(
+              controller: _nameController,
+              placeholder: Text("Contoh: Minuman Dingin"),
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
             ),
-          ),
-          AppSpacing.md,
-          _label('Warna'),
-          Row(
-            spacing: 12,
-            children: [
-              for (final tone in CategoryTone.values) _toneOption(tone),
+            if (_error != null) ...[
+              AppSpacing.xs,
+              Text(
+                _error!,
+                style: AppTypography.getText(
+                  size: 12,
+                  color: colors.destructive,
+                ),
+              ),
             ],
-          ),
-          AppSpacing.md,
-          ShadSwitch(
-            value: _active,
-            onChanged: (value) => setState(() => _active = value),
-            label: Text('Kategori Aktif'),
-            sublabel: Text('Kategori nonaktif tidak tampil di kasir'),
-          ),
-          AppSpacing.lg,
-          ShadButton(
-            height: 48,
-            onPressed: _submit,
-            child: Text(isEdit ? 'Simpan Perubahan' : 'Simpan Kategori'),
-          ),
-          if (isEdit && widget.onDelete != null) ...[
-            AppSpacing.sm,
-            ShadButton.ghost(
+            AppSpacing.md,
+            _label('Ikon'),
+            SizedBox(
               height: 48,
-              foregroundColor: colors.destructive,
-              leading: const Icon(LucideIcons.trash2, size: 18),
-              onPressed: _delete,
-              child: const Text('Hapus Kategori'),
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _iconKeys.length,
+                separatorBuilder: (_, _) => AppSpacing.smH,
+                itemBuilder: (context, index) => _iconOption(_iconKeys[index]),
+              ),
             ),
+            AppSpacing.md,
+            _label('Warna'),
+            Row(
+              spacing: 12,
+              children: [
+                for (final tone in CategoryTone.values) _toneOption(tone),
+              ],
+            ),
+            AppSpacing.md,
+            ShadSwitch(
+              value: _active,
+              onChanged: (value) => setState(() => _active = value),
+              label: Text('Kategori Aktif'),
+              sublabel: Text('Kategori nonaktif tidak tampil di kasir'),
+            ),
+            AppSpacing.lg,
+            ShadButton(
+              height: 48,
+              onPressed: _submit,
+              child: Text(isEdit ? 'Simpan Perubahan' : 'Simpan Kategori'),
+            ),
+            if (isEdit && widget.onDelete != null) ...[
+              AppSpacing.sm,
+              ShadButton.ghost(
+                height: 48,
+                foregroundColor: colors.destructive,
+                leading: const Icon(LucideIcons.trash2, size: 18),
+                onPressed: _delete,
+                child: const Text('Hapus Kategori'),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

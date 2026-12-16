@@ -54,7 +54,7 @@ class ProductRepository {
       args.add(categoryId);
     }
 
-    if (onlyActive) conditions.add('c.is_active = 1');
+    if (onlyActive) conditions.add('p.is_active = 1 AND c.is_active = 1');
 
     final where = conditions.isEmpty ? '' : 'WHERE ${conditions.join(' AND ')}';
 
@@ -76,7 +76,7 @@ class ProductRepository {
     bool onlyActive = false,
   }) async {
     final db = await _db;
-    final extra = onlyActive ? 'AND c.is_active = 1' : '';
+    final extra = onlyActive ? 'AND p.is_active = 1 AND c.is_active = 1' : '';
 
     final rows = await db.rawQuery(
       '$_selectWithCategory WHERE p.barcode = ? $extra LIMIT 1',
