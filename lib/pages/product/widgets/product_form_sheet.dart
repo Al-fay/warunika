@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/core/utils/id.dart';
+import 'package:warunika/core/utils/thousands.dart';
 import 'package:warunika/models/category.dart';
 import 'package:warunika/models/product.dart';
 import 'package:warunika/models/product_option.dart';
@@ -14,6 +15,7 @@ import 'package:warunika/pages/kasir/widgets/scanner_page.dart';
 import 'package:warunika/core/utils/image_storage.dart';
 import 'package:warunika/pages/product/widgets/option_editor.dart';
 import 'package:warunika/pages/product/widgets/product_image.dart';
+import 'package:warunika/components/thousands_formatter.dart';
 
 class ProductFormResult {
   const ProductFormResult({required this.product, required this.options});
@@ -68,10 +70,10 @@ class _ProductForm extends StatefulWidget {
 class _ProductFormState extends State<_ProductForm> {
   late final _name = TextEditingController(text: widget.initial?.name);
   late final _price = TextEditingController(
-    text: widget.initial?.price.toString(),
+    text: formatThousandsOrEmpty(widget.initial?.price),
   );
   late final _stock = TextEditingController(
-    text: widget.initial?.stock.toString(),
+    text: formatThousandsOrEmpty(widget.initial?.stock),
   );
   late final _barcode = TextEditingController(text: widget.initial?.barcode);
   late final _description = TextEditingController(
@@ -108,8 +110,8 @@ class _ProductFormState extends State<_ProductForm> {
 
   void _submit() {
     final name = _name.text.trim();
-    final price = int.tryParse(_price.text);
-    final stock = int.tryParse(_stock.text);
+    final price = parseThousands(_price.text);
+    final stock = parseThousands(_stock.text);
     final barcode = _barcode.text.trim();
 
     final errors = <String, String>{};
@@ -404,8 +406,8 @@ class _ProductFormState extends State<_ProductForm> {
             placeholder: Text(placeholder),
             keyboardType: digitsOnly ? TextInputType.number : null,
             inputFormatters: [
-              if (digitsOnly) FilteringTextInputFormatter.digitsOnly,
-              if (maxLength != null)
+              if (digitsOnly) ThousandsFormatter(maxDigits: maxLength ?? 9),
+              if (!digitsOnly && maxLength != null)
                 LengthLimitingTextInputFormatter(maxLength),
             ],
             leading: prefix == null ? null : Text(prefix),

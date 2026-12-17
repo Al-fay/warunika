@@ -1,3 +1,5 @@
+import 'package:warunika/core/utils/thousands.dart';
+
 class Product {
   const Product({
     required this.id,
@@ -72,13 +74,7 @@ class CartItem {
       options.join('|') == other.options.join('|');
 }
 
-String rupiah(int value) {
-  final digits = value.toString().replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+(?!\d))'),
-    (_) => '.',
-  );
-  return 'Rp $digits';
-}
+String rupiah(int value) => 'Rp ${formatThousands(value)}';
 
 extension CartTotals on List<CartItem> {
   int get subtotal => fold(0, (sum, e) => sum + e.total);

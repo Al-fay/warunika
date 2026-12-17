@@ -1,9 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:warunika/components/thousands_formatter.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/core/utils/id.dart';
+import 'package:warunika/core/utils/thousands.dart';
 import 'package:warunika/models/product_option.dart';
 
 Future<OptionGroup?> showOptionGroupSheet(
@@ -28,7 +29,9 @@ class _ChoiceDraft {
     this.isDefault = false,
   }) : id = id ?? generateId(),
        name = TextEditingController(text: label),
-       price = TextEditingController(text: extra == 0 ? '' : '$extra');
+       price = TextEditingController(
+         text: extra == 0 ? '' : formatThousands(extra),
+       );
 
   final String id;
   final TextEditingController name;
@@ -128,7 +131,7 @@ class _OptionGroupFormState extends State<_OptionGroupForm> {
             OptionChoice(
               id: c.id,
               name: c.name.text.trim(),
-              extraPrice: int.tryParse(c.price.text) ?? 0,
+              extraPrice: parseThousands(c.price.text) ?? 0,
               isDefault: c.isDefault,
             ),
       ],
@@ -264,10 +267,7 @@ class _OptionGroupFormState extends State<_OptionGroupForm> {
               controller: c.price,
               placeholder: Text('+ Harga'),
               keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(7),
-              ],
+              inputFormatters: [const ThousandsFormatter(maxDigits: 7)],
             ),
           ),
           IconButton(

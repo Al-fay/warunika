@@ -1,12 +1,13 @@
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:warunika/core/utils/id.dart';
 
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
 
   static const _fileName = 'warunika.db';
-  static const _version = 4;
+  static const _version = 5;
 
   Future<Database>? _opening;
 
@@ -57,12 +58,14 @@ class AppDatabase {
     await _createOptionTables(db);
     await _createSaleTables(db);
     await _createPromoTable(db);
+    await _createSettingsTables(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) await _migrateToV2(db);
     if (oldVersion < 3) await _createSaleTables(db);
     if (oldVersion < 4) await _createPromoTable(db);
+    if (oldVersion < 5) await _createSettingsTables(db);
   }
 
   Future<void> _migrateToV2(Database db) async {
@@ -175,5 +178,47 @@ class AppDatabase {
       CHECK (type != 'percent' OR value <= 100)
     )
   ''');
+  }
+
+  Future<void> _createSettingsTables(Database db) async {
+    await db.execute('''
+    CREATE TABLE payment_methods (
+      id         TEXT NOT NULL PRIMARY KEY,
+      name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      icon       TEXT NOT NULL,
+      is_cash    INTEGER NOT NULL DEFAULT 0 CHECK (is_cash IN (0, 1)),
+      note       TEXT NOT NULL DEFAULT '',
+      is_active  INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      sort_order INTEGER NOT NULL DEFAULT 0
+    )
+  ''');
+
+    await db.execute('''
+    CREATE TABLE app_settings (
+      key   TEXT NOT NULL PRIMARY KEY,
+      value TEXT NOT NULL
+    )
+  ''');
+
+    // Empat metode awal, sama seperti yang sudah tampil di pembayaran
+    const seeds = <(String name, String icon, bool isCash)>[
+      ('Tunai', 'banknote', true),
+      ('QRIS', 'qrcode', false),
+      ('Transfer Bank', 'landmark', false),
+      ('Kartu Debit/Kredit', 'card', false),
+    ];
+
+    final batch = db.batch();
+    for (var i = 0; i < seeds.length; i++) {
+      final (name, icon, isCash) = seeds[i];
+      batch.insert('payment_methods', {
+        'id': generateId(),
+        'name': name,
+        'icon': icon,
+        'is_cash': isCash ? 1 : 0,
+        'sort_order': i,
+      });
+    }
+    await batch.commit(noResult: true);
   }
 }

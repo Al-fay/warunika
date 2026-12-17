@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:warunika/components/thousands_formatter.dart';
 import 'package:warunika/core/database/promo_repository.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
+import 'package:warunika/core/utils/thousands.dart';
 import 'package:warunika/models/product.dart';
 import 'package:warunika/models/promo.dart';
 
@@ -64,7 +66,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
   int get _tax => ((widget.cart.subtotal - _discount) * 0.1).round();
   int get _total => widget.cart.subtotal - _discount + _tax;
 
-  int get _paid => int.tryParse(_cashController.text) ?? 0;
+  int get _paid => parseThousands(_cashController.text) ?? 0;
   int get _change => _paid - _total;
 
   bool get _canPay =>
@@ -84,7 +86,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
   }
 
   void _setCash(int value) {
-    setState(() => _cashController.text = '$value');
+    setState(() => _cashController.text = formatThousands(value));
   }
 
   Future<void> _loadPromos() async {
@@ -394,7 +396,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
           TextFormField(
             controller: _cashController,
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [const ThousandsFormatter()],
             onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               prefixText: 'Rp ',

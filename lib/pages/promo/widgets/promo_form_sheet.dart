@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:warunika/components/thousands_formatter.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/core/utils/id.dart';
+import 'package:warunika/core/utils/thousands.dart';
 import 'package:warunika/models/product.dart';
 import 'package:warunika/models/promo.dart';
 
@@ -44,16 +46,21 @@ class _PromoFormState extends State<_PromoForm> {
     text: widget.initial?.description,
   );
   late final _value = TextEditingController(
-    text: widget.initial?.value.toString(),
+    text: widget.initial == null
+        ? null
+        : widget.initial!.type == PromoType.percent
+        ? '${widget.initial!.value}'
+        : formatThousands(widget.initial!.value),
   );
   late final _min = TextEditingController(
     text: (widget.initial?.minPurchase ?? 0) == 0
         ? ''
-        : widget.initial!.minPurchase.toString(),
+        : formatThousands(widget.initial!.minPurchase),
   );
   late final _max = TextEditingController(
-    text: widget.initial?.maxDiscount?.toString(),
+    text: formatThousandsOrEmpty(widget.initial?.maxDiscount),
   );
+
   late PromoType _type = widget.initial?.type ?? PromoType.percent;
   late bool _active = widget.initial?.isActive ?? true;
   String? _error;
@@ -73,9 +80,9 @@ class _PromoFormState extends State<_PromoForm> {
     code: _code.text.trim().toUpperCase(),
     description: _description.text.trim(),
     type: _type,
-    value: int.tryParse(_value.text) ?? 0,
-    minPurchase: int.tryParse(_min.text) ?? 0,
-    maxDiscount: _type == PromoType.percent ? int.tryParse(_max.text) : null,
+    value: parseThousands(_value.text) ?? 0,
+    minPurchase: parseThousands(_min.text) ?? 0,
+    maxDiscount: _type == PromoType.percent ? parseThousands(_max.text) : null,
     isActive: _active,
   );
 
@@ -129,13 +136,12 @@ class _PromoFormState extends State<_PromoForm> {
             ShadInput(
               controller: _code,
               placeholder: const Text('Contoh: HEMAT5RB'),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_-]')),
-                LengthLimitingTextInputFormatter(20),
-                TextInputFormatter.withFunction(
-                  (old, next) => next.copyWith(text: next.text.toUpperCase()),
-                ),
-              ],
+              inputFormatters: isPercent
+                  ? [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(3),
+                    ]
+                  : [const ThousandsFormatter()],
               onChanged: (_) => _clearError(),
             ),
             AppSpacing.md,
@@ -161,10 +167,12 @@ class _PromoFormState extends State<_PromoForm> {
               keyboardType: TextInputType.number,
               leading: isPercent ? null : const Text('Rp'),
               trailing: isPercent ? const Text('%') : null,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(isPercent ? 3 : 9),
-              ],
+              inputFormatters: isPercent
+                  ? [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(3),
+                    ]
+                  : [const ThousandsFormatter()],
               onChanged: (_) => _clearError(),
             ),
             AppSpacing.md,
@@ -174,10 +182,7 @@ class _PromoFormState extends State<_PromoForm> {
               placeholder: const Text('0'),
               keyboardType: TextInputType.number,
               leading: const Text('Rp'),
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(9),
-              ],
+              inputFormatters: [const ThousandsFormatter()],
               onChanged: (_) => _clearError(),
             ),
             if (isPercent) ...[
@@ -188,10 +193,7 @@ class _PromoFormState extends State<_PromoForm> {
                 placeholder: const Text('Kosongkan kalau tanpa batas'),
                 keyboardType: TextInputType.number,
                 leading: const Text('Rp'),
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(9),
-                ],
+                inputFormatters: [const ThousandsFormatter()],
                 onChanged: (_) => _clearError(),
               ),
             ],
@@ -266,6 +268,7 @@ class _PromoFormState extends State<_PromoForm> {
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
           onTap: () => setState(() {
+            if (_type != type) _value.clear();
             _type = type;
             _error = null;
           }),
