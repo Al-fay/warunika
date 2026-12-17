@@ -9,18 +9,28 @@ import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/core/utils/id.dart';
 import 'package:warunika/models/category.dart';
 import 'package:warunika/models/product.dart';
+import 'package:warunika/models/product_option.dart';
 import 'package:warunika/pages/kasir/widgets/scanner_page.dart';
 import 'package:warunika/core/utils/image_storage.dart';
+import 'package:warunika/pages/product/widgets/option_editor.dart';
 import 'package:warunika/pages/product/widgets/product_image.dart';
 
-Future<Product?> showProductFormSheet(
+class ProductFormResult {
+  const ProductFormResult({required this.product, required this.options});
+
+  final Product product;
+  final List<OptionGroup> options;
+}
+
+Future<ProductFormResult?> showProductFormSheet(
   BuildContext context, {
   Product? initial,
+  List<OptionGroup> initialOptions = const [],
   required List<Category> categories,
   required bool Function(String barcode) isBarcodeTaken,
   Future<bool> Function()? onDelete,
 }) {
-  return showModalBottomSheet(
+  return showModalBottomSheet<ProductFormResult>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -28,6 +38,7 @@ Future<Product?> showProductFormSheet(
     backgroundColor: ShadTheme.of(context).colorScheme.card,
     builder: (_) => _ProductForm(
       initial: initial,
+      initialOptions: initialOptions,
       categories: categories,
       isBarcodeTaken: isBarcodeTaken,
       onDelete: onDelete,
@@ -41,12 +52,14 @@ class _ProductForm extends StatefulWidget {
     required this.categories,
     required this.isBarcodeTaken,
     this.onDelete,
+    this.initialOptions = const [],
   });
 
   final Product? initial;
   final List<Category> categories;
   final bool Function(String barcode) isBarcodeTaken;
   final Future<bool> Function()? onDelete;
+  final List<OptionGroup> initialOptions;
 
   @override
   State<_ProductForm> createState() => _ProductFormState();
@@ -72,6 +85,8 @@ class _ProductFormState extends State<_ProductForm> {
   bool _submitted = false;
 
   late String? _categoryId = widget.initial?.categoryId;
+
+  late List<OptionGroup> _groups = List.of(widget.initialOptions);
 
   Map<String, String> _errors = {};
 
@@ -106,6 +121,19 @@ class _ProductFormState extends State<_ProductForm> {
       errors['barcode'] = 'Barcode sudah dipakai produk lain';
     }
 
+    final seen = <String>{};
+    for (final g in _groups) {
+      final problem =
+          g.validate() ??
+          (seen.add(g.name.trim().toLowerCase())
+              ? null
+              : 'Nama grup "${g.name}" kembar');
+      if (problem != null) {
+        errors['options'] = problem;
+        break;
+      }
+    }
+
     if (errors.isNotEmpty) {
       setState(() => _errors = errors);
       return;
@@ -123,17 +151,20 @@ class _ProductFormState extends State<_ProductForm> {
 
     Navigator.pop(
       context,
-      Product(
-        id: widget.initial?.id ?? generateId(),
-        name: name,
-        categoryId: category.id,
-        category: category.name,
-        price: price!,
-        stock: stock!,
-        description: _description.text.trim(),
-        barcode: barcode.isEmpty ? null : barcode,
-        imageUrl: _imageName,
-        isActive: _active,
+      ProductFormResult(
+        product: Product(
+          id: widget.initial?.id ?? generateId(),
+          name: name,
+          categoryId: category.id,
+          category: category.name,
+          price: price!,
+          stock: stock!,
+          description: _description.text.trim(),
+          barcode: barcode.isEmpty ? null : barcode,
+          imageUrl: _imageName,
+          isActive: _active,
+        ),
+        options: _groups,
       ),
     );
   }
@@ -223,7 +254,7 @@ class _ProductFormState extends State<_ProductForm> {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.fromLTRB(
           16,
           0,
@@ -296,6 +327,15 @@ class _ProductFormState extends State<_ProductForm> {
               'description',
               _description,
               placeholder: 'Keterangan singkat',
+            ),
+            AppSpacing.sm,
+            OptionEditor(
+              groups: _groups,
+              error: _errors['options'],
+              onChanged: (value) => setState(() {
+                _groups = value;
+                _errors = {..._errors}..remove('options');
+              }),
             ),
             AppSpacing.sm,
             ShadSwitch(

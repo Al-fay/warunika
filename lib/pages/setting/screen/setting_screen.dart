@@ -3,6 +3,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/widgets/global_app_bar.dart';
 import 'package:warunika/pages/product/screens/product_manage_screen.dart';
+import 'package:warunika/pages/promo/screens/promo_screen.dart';
 import 'package:warunika/pages/setting/widgets/menu_group.dart';
 import 'package:warunika/pages/setting/widgets/profile_card.dart';
 
@@ -35,14 +36,12 @@ class SettingScreen extends StatelessWidget {
                 ),
               ),
               MenuItem(
-                icon: LucideIcons.packageCheck,
-                title: 'Manajemen Stok',
-                onTap: () => _soon(context, 'Manajemen Stok'),
-              ),
-              MenuItem(
                 icon: LucideIcons.tag,
                 title: 'Diskon & Promo',
-                onTap: () => _soon(context, 'Diskon & Promo'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PromoScreen()),
+                ),
               ),
             ],
           ),

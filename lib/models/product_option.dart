@@ -24,7 +24,7 @@ class OptionChoice {
     return OptionChoice(
       id: map['id'] as String,
       name: map['name'] as String,
-      extraPrice: map['extra+price'] as int,
+      extraPrice: map['extra_price'] as int,
       isDefault: (map['is_default'] as int) == 1,
     );
   }

@@ -1,14 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:warunika/core/theme/app_spacing.dart';
+import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/models/product.dart';
+import 'package:warunika/models/product_option.dart';
+import 'package:warunika/pages/kasir/widgets/quantity_stepper.dart';
+import 'package:warunika/pages/kasir/widgets/square_icon_button.dart';
 
-import 'quantity_stepper.dart';
-import 'square_icon_button.dart';
-
-/// Modal dari bawah. Mengembalikan CartItem, atau null jika ditutup.
 Future<CartItem?> showProductOptionSheet(
   BuildContext context, {
   required Product product,
+  required List<OptionGroup> groups,
   required int maxQty,
 }) {
   return showModalBottomSheet<CartItem>(
@@ -25,21 +27,20 @@ Future<CartItem?> showProductOptionSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (_) => _ProductOptionSheet(product: product, maxQty: maxQty),
+    builder: (_) =>
+        _ProductOptionSheet(product: product, groups: groups, maxQty: maxQty),
   );
 }
 
-// Data contoh. Nanti ganti dengan opsi dari API per produk.
-const _sizes = {'Reguler (12 oz)': 0, 'Large (16 oz)': 4000};
-const _sugars = ['0%', '50%', '100%', 'Extra'];
-const _ices = ['No Ice', 'Less Ice', 'Normal Ice'];
-const _toppings = {'Grass Jelly': 3000, 'Coffee Jelly': 4000, 'Boba': 4000};
-const _promos = {'Tanpa promo': 0, 'Potongan Rp 2.000': 2000};
-
 class _ProductOptionSheet extends StatefulWidget {
-  const _ProductOptionSheet({required this.product, required this.maxQty});
+  const _ProductOptionSheet({
+    required this.product,
+    required this.groups,
+    required this.maxQty,
+  });
 
   final Product product;
+  final List<OptionGroup> groups;
   final int maxQty;
 
   @override
@@ -47,18 +48,51 @@ class _ProductOptionSheet extends StatefulWidget {
 }
 
 class _ProductOptionSheetState extends State<_ProductOptionSheet> {
-  String _size = _sizes.keys.first;
-  String _sugar = '100%';
-  String _ice = 'Normal Ice';
-  String _promo = _promos.keys.first;
-  final Set<String> _selectedToppings = {};
+  // id grup -> kumpulan id pilihan yang dipilih. Awalnya: pilihan bawaan
+  late final Map<String, Set<String>> _picked = {
+    for (final g in widget.groups)
+      g.id: {
+        for (final c in g.choices)
+          if (c.isDefault) c.id,
+      },
+  };
   int _qty = 1;
+
+  List<OptionChoice> get _selected => [
+    for (final g in widget.groups)
+      for (final c in g.choices)
+        if (_picked[g.id]!.contains(c.id)) c,
+  ];
 
   int get _unitPrice =>
       widget.product.price +
-      _sizes[_size]! +
-      _selectedToppings.fold<int>(0, (sum, t) => sum + _toppings[t]!) -
-      _promos[_promo]!;
+      _selected.fold<int>(0, (sum, c) => sum + c.extraPrice);
+
+  // Grup wajib pertama yang belum dipilih. null = semua sudah terisi
+  OptionGroup? get _missing => widget.groups
+      .where((g) => g.isRequired && _picked[g.id]!.isEmpty)
+      .firstOrNull;
+
+  void _toggle(OptionGroup group, OptionChoice choice) {
+    setState(() {
+      final set = _picked[group.id]!;
+
+      if (group.allowMultiple) {
+        if (set.contains(choice.id)) {
+          set.remove(choice.id);
+        } else {
+          set.add(choice.id);
+        }
+      } else if (set.contains(choice.id)) {
+        // Pilih satu: ketuk lagi membatalkan, kecuali grupnya wajib
+        if (!group.isRequired) set.clear();
+      } else {
+        set
+          ..clear()
+          ..add(choice.id);
+      }
+    });
+  }
 
   void _submit() {
     Navigator.pop(
@@ -67,14 +101,9 @@ class _ProductOptionSheetState extends State<_ProductOptionSheet> {
         product: widget.product,
         unitPrice: _unitPrice,
         qty: _qty,
-        options: [
-          _size,
-          'Gula $_sugar',
-          _ice,
-          // urutan mengikuti daftar topping agar item yang sama bisa digabung
-          ..._toppings.keys.where(_selectedToppings.contains),
-          if (_promos[_promo]! > 0) _promo,
-        ],
+        // Urutan mengikuti urutan grup, jadi pilihan yang sama selalu
+        // menghasilkan daftar yang sama dan bisa digabung di keranjang
+        options: _selected.map((c) => c.name).toList(),
       ),
     );
   }
@@ -82,7 +111,8 @@ class _ProductOptionSheetState extends State<_ProductOptionSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = ShadTheme.of(context).colorScheme;
-    final muted = TextStyle(fontSize: 13, color: colors.mutedForeground);
+    final missing = _missing;
+    final canAdd = widget.maxQty > 0 && missing == null;
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -91,179 +121,138 @@ class _ProductOptionSheetState extends State<_ProductOptionSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
-                    children: [
-                      Text(
-                        widget.product.name,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text('Stok ${widget.product.stock}', style: muted),
-                      Text(widget.product.description, style: muted),
-                      Text(
-                        rupiah(widget.product.price),
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: colors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SquareIconButton(
-                  icon: LucideIcons.x,
-                  label: 'Tutup',
-                  onTap: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-          ),
+          _header(),
           Divider(height: 1, color: colors.border),
           Flexible(
             child: ListView(
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [
-                _title('UKURAN (SIZE)', 'Wajib • Pilih 1'),
-                Row(
-                  spacing: 8,
-                  children: [
-                    for (final e in _sizes.entries)
-                      Expanded(
-                        child: _box(
-                          '${e.key}\n+${rupiah(e.value)}',
-                          _size == e.key,
-                          () => setState(() => _size = e.key),
-                        ),
+                if (widget.groups.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Text(
+                      'Produk ini tidak punya pilihan varian.',
+                      style: AppTypography.getText(
+                        size: 13,
+                        color: colors.mutedForeground,
                       ),
-                  ],
-                ),
-                _title('TINGKAT GULA', 'Wajib • Pilih 1'),
-                _choices(_sugars, _sugar, (v) => _sugar = v),
-                _title('TINGKAT ES', 'Wajib • Pilih 1'),
-                _choices(_ices, _ice, (v) => _ice = v),
-                _title('TAMBAHAN / TOPPING', 'Opsional • Pilih banyak'),
-                for (final e in _toppings.entries)
-                  CheckboxListTile(
-                    value: _selectedToppings.contains(e.key),
-                    onChanged: (checked) => setState(() {
-                      checked!
-                          ? _selectedToppings.add(e.key)
-                          : _selectedToppings.remove(e.key);
-                    }),
-                    title: Text(e.key, style: const TextStyle(fontSize: 14)),
-                    secondary: Text('+${rupiah(e.value)}', style: muted),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    activeColor: colors.primary,
-                    checkColor: colors.primaryForeground,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
                   ),
-                _title('DISKON / PROMO ITEM', 'Opsional'),
-                _choices(_promos.keys.toList(), _promo, (v) => _promo = v),
+                for (final g in widget.groups) _groupSection(g),
               ],
             ),
           ),
           Divider(height: 1, color: colors.border),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              spacing: 10,
+          _footer(canAdd, missing),
+        ],
+      ),
+    );
+  }
+
+  Widget _header() {
+    final colors = ShadTheme.of(context).colorScheme;
+    final p = widget.product;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: 128,
-                  child: QuantityStepper(
-                    qty: _qty,
-                    onMinus: _qty > 1 ? () => setState(() => _qty--) : null,
-                    onPlus: _qty < widget.maxQty
-                        ? () => setState(() => _qty++)
-                        : null,
+                Text(
+                  p.name,
+                  style: AppTypography.getText(
+                    size: 18,
+                    weight: AppTypography.bold,
+                    color: colors.foreground,
                   ),
                 ),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: widget.maxQty > 0 ? _submit : null,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: colors.primary,
-                      foregroundColor: colors.primaryForeground,
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                AppSpacing.xs,
+                Text(
+                  'Stok ${p.stock}',
+                  style: AppTypography.getText(
+                    size: 13,
+                    color: colors.mutedForeground,
+                  ),
+                ),
+                if (p.description.isNotEmpty)
+                  Text(
+                    p.description,
+                    style: AppTypography.getText(
+                      size: 13,
+                      color: colors.mutedForeground,
                     ),
-                    child: Text(
-                      'Tambah ke Pesanan/n${rupiah(_unitPrice * _qty)}',
-                      textAlign: TextAlign.center,
-                    ),
+                  ),
+                AppSpacing.xs,
+                Text(
+                  rupiah(p.price),
+                  style: AppTypography.getText(
+                    size: 16,
+                    weight: AppTypography.bold,
+                    color: colors.primary,
                   ),
                 ),
               ],
             ),
           ),
+          SquareIconButton(
+            icon: LucideIcons.x,
+            label: 'Tutup',
+            onTap: () => Navigator.pop(context),
+          ),
         ],
       ),
     );
   }
 
-  Widget _title(String title, String hint) {
+  Widget _groupSection(OptionGroup g) {
     final colors = ShadTheme.of(context).colorScheme;
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 16, bottom: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            ),
-          ),
-          Text(
-            hint,
-            style: TextStyle(
-              fontSize: 12,
-              color: hint.startsWith('Wajib')
-                  ? colors.primary
-                  : colors.mutedForeground,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _choices(
-    List<String> values,
-    String selected,
-    ValueChanged<String> onPick,
-  ) {
-    return Row(
-      spacing: 8,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final value in values)
-          Expanded(
-            child: _box(
-              value,
-              value == selected,
-              () => setState(() => onPick(value)),
-            ),
+        Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  g.name,
+                  style: AppTypography.getText(
+                    size: 13,
+                    weight: AppTypography.bold,
+                    color: colors.foreground,
+                  ),
+                ),
+              ),
+              Text(
+                '${g.isRequired ? 'Wajib' : 'Opsional'} • '
+                '${g.allowMultiple ? 'Pilih banyak' : 'Pilih 1'}',
+                style: AppTypography.getText(
+                  size: 12,
+                  color: g.isRequired ? colors.primary : colors.mutedForeground,
+                ),
+              ),
+            ],
           ),
+        ),
+        // Wrap: pilihan yang banyak turun ke baris berikutnya, tidak overflow
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [for (final c in g.choices) _choice(g, c)],
+        ),
       ],
     );
   }
 
-  Widget _box(String text, bool selected, VoidCallback onTap) {
+  Widget _choice(OptionGroup g, OptionChoice c) {
     final colors = ShadTheme.of(context).colorScheme;
+    final selected = _picked[g.id]!.contains(c.id);
 
     return Semantics(
       button: true,
@@ -280,26 +269,86 @@ class _ProductOptionSheetState extends State<_ProductOptionSheet> {
           type: MaterialType.transparency,
           child: InkWell(
             borderRadius: BorderRadius.circular(10),
-            onTap: onTap,
+            onTap: () => _toggle(g, c),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 44),
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Text(
-                    text,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                      color: selected ? colors.primary : colors.foreground,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        c.name,
+                        style: AppTypography.getText(
+                          size: 13,
+                          weight: selected
+                              ? AppTypography.bold
+                              : AppTypography.regular,
+                          color: selected ? colors.primary : colors.foreground,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (c.extraPrice > 0) ...[
+                      AppSpacing.xsH,
+                      Text(
+                        '+${rupiah(c.extraPrice)}',
+                        style: AppTypography.getText(
+                          size: 12,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _footer(bool canAdd, OptionGroup? missing) {
+    final colors = ShadTheme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        spacing: 12,
+        children: [
+          SizedBox(
+            width: 128,
+            child: QuantityStepper(
+              qty: _qty,
+              onMinus: _qty > 1 ? () => setState(() => _qty--) : null,
+              onPlus: _qty < widget.maxQty
+                  ? () => setState(() => _qty++)
+                  : null,
+            ),
+          ),
+          Expanded(
+            child: FilledButton(
+              onPressed: canAdd ? _submit : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.primary,
+                foregroundColor: colors.primaryForeground,
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                widget.maxQty <= 0
+                    ? 'Stok habis'
+                    : missing != null
+                    ? 'Pilih ${missing.name}'
+                    : 'Tambah • ${rupiah(_unitPrice * _qty)}',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

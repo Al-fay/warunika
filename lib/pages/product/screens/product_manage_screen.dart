@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:warunika/core/database/category_repository.dart';
+import 'package:warunika/core/database/option_repository.dart';
 import 'package:warunika/core/database/product_repository.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
@@ -30,6 +31,7 @@ class _ProductManageScreenState extends State<ProductManageScreen>
 
   final _categoryRepo = CategoryRepository();
   final _productRepo = ProductRepository();
+  final _optionRepo = OptionRepository();
   final _searchController = TextEditingController();
   Timer? _debounce;
   int _loadSeq = 0;
@@ -138,9 +140,9 @@ class _ProductManageScreenState extends State<ProductManageScreen>
     if (result == null || !mounted) return;
 
     if (category.isActive && !result.isActive && category.productCount > 0) {
-      final ok = await showShadDialog(
+      final ok = await showShadDialog<bool>(
         context: context,
-        builder: (builder) => ShadDialog.alert(
+        builder: (dialogContext) => ShadDialog.alert(
           title: Text('Nonaktifkan kategori?'),
           description: Text(
             '${category.productCount} produk di ${category.name} '
@@ -148,12 +150,12 @@ class _ProductManageScreenState extends State<ProductManageScreen>
           ),
           actions: [
             ShadButton.outline(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text('Batal'),
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Batal'),
             ),
             ShadButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text('Nonaktifkan'),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Nonaktifkan'),
             ),
           ],
         ),
@@ -241,16 +243,21 @@ class _ProductManageScreenState extends State<ProductManageScreen>
 
     final result = await showProductFormSheet(
       context,
-      categories: _categories,
+      categories: active,
       isBarcodeTaken: _isBarcodeTaken,
     );
     if (result == null || !mounted) return;
 
+    final product = result.product;
+
     try {
-      await _productRepo.insert(result);
+      await _productRepo.insert(product);
+      if (result.options.isNotEmpty) {
+        await _optionRepo.replaceForProduct(product.id, result.options);
+      }
     } on DuplicateBarcodeException {
-      await ImageStorage.instance.delete(result.imageUrl);
-      _showError('Barcode sudah dipakai pada produk lain');
+      await ImageStorage.instance.delete(product.imageUrl);
+      _showError('Barcode sudah dipakai produk lain');
       return;
     }
 
@@ -260,15 +267,19 @@ class _ProductManageScreenState extends State<ProductManageScreen>
     ShadToaster.of(context).show(
       ShadToast(
         title: const Text('Berhasil'),
-        description: Text('${result.name} ditambahkan'),
+        description: Text('${product.name} ditambahkan'),
       ),
     );
   }
 
   Future<void> _editProduct(Product product) async {
+    final options = await _optionRepo.getByProduct(product.id);
+    if (!mounted) return;
+
     final result = await showProductFormSheet(
       context,
       initial: product,
+      initialOptions: options,
       categories: _categories
           .where((c) => c.isActive || c.id == product.categoryId)
           .toList(),
@@ -276,20 +287,22 @@ class _ProductManageScreenState extends State<ProductManageScreen>
           _isBarcodeTaken(barcode, exceptId: product.id),
       onDelete: () => _deleteProduct(product),
     );
-
     if (result == null || !mounted) return;
 
+    final updated = result.product;
+
     try {
-      await _productRepo.update(result);
+      await _productRepo.update(updated);
+      await _optionRepo.replaceForProduct(updated.id, result.options);
     } on DuplicateBarcodeException {
-      if (result.imageUrl != product.imageUrl) {
-        await ImageStorage.instance.delete(result.imageUrl);
+      if (updated.imageUrl != product.imageUrl) {
+        await ImageStorage.instance.delete(updated.imageUrl);
       }
-      _showError('Barcode sudah dipakai pada produk lain');
+      _showError('Barcode sudah dipakai produk lain');
       return;
     }
 
-    if (product.imageUrl != result.imageUrl) {
+    if (product.imageUrl != updated.imageUrl) {
       await ImageStorage.instance.delete(product.imageUrl);
     }
 
@@ -299,7 +312,7 @@ class _ProductManageScreenState extends State<ProductManageScreen>
     ShadToaster.of(context).show(
       ShadToast(
         title: const Text('Berhasil'),
-        description: Text('${result.name} diperbarui'),
+        description: Text('${updated.name} diperbarui'),
       ),
     );
   }

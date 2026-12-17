@@ -15,6 +15,7 @@ import 'package:warunika/pages/kasir/widgets/product_card.dart';
 import 'package:warunika/pages/kasir/widgets/product_option_sheet.dart';
 import 'package:warunika/pages/kasir/widgets/scanner_page.dart';
 import 'package:warunika/core/database/data_events.dart';
+import 'package:warunika/core/database/option_repository.dart';
 
 import 'dart:async';
 
@@ -28,6 +29,7 @@ class KasirScreen extends StatefulWidget {
 class _KasirScreenState extends State<KasirScreen> {
   final ScrollController _scrollController = ScrollController();
   final List<CartItem> _cart = [];
+  final _optionRepo = OptionRepository();
 
   String _query = '';
   String _category = 'Semua';
@@ -52,6 +54,7 @@ class _KasirScreenState extends State<KasirScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _scrollController.dispose();
     DataEvents.catalog.removeListener(_onCatalogChanged);
     super.dispose();
@@ -127,9 +130,13 @@ class _KasirScreenState extends State<KasirScreen> {
       .fold(0, (sum, item) => sum + item.qty);
 
   Future<void> _openOptions(Product product) async {
+    final groups = await _optionRepo.getByProduct(product.id);
+    if (!mounted) return;
+
     final CartItem? result = await showProductOptionSheet(
       context,
       product: product,
+      groups: groups,
       maxQty: product.stock - _qtyOf(product),
     );
     if (result == null || !mounted) return;
@@ -178,7 +185,6 @@ class _KasirScreenState extends State<KasirScreen> {
     await _openOptions(product);
   }
 
-  // +/- pada kartu mengubah varian yang terakhir ditambahkan.
   void _changeQty(Product product, int delta) {
     setState(() {
       final item = _cart.lastWhere((item) => item.product.id == product.id);
@@ -217,7 +223,7 @@ class _KasirScreenState extends State<KasirScreen> {
             counts: counts,
             selected: _category,
             onSelected: (value) {
-              _category = value;
+              setState(() => _category = value);
               _load();
             },
             isGrid: _isGrid,

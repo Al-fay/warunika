@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:warunika/core/database/promo_repository.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/models/product.dart';
@@ -55,6 +56,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
   Promo? _promo;
   PaymentMethod _method = PaymentMethod.cash;
   final _cashController = TextEditingController();
+  final _promoRepo = PromoRepository();
+
+  List<Promo> _promos = [];
 
   int get _discount => _promo?.discountFor(widget.cart.subtotal) ?? 0;
   int get _tax => ((widget.cart.subtotal - _discount) * 0.1).round();
@@ -73,12 +77,27 @@ class _PaymentScreenState extends State<PaymentScreen> {
     super.dispose();
   }
 
+  @override
+  void initState() {
+    super.initState();
+    _loadPromos();
+  }
+
   void _setCash(int value) {
     setState(() => _cashController.text = '$value');
   }
 
+  Future<void> _loadPromos() async {
+    try {
+      final list = await _promoRepo.getAll(onlyActive: true);
+      if (!mounted) return;
+      setState(() => _promos = list);
+    } catch (_) {}
+  }
+
   Future<void> _pickPromo() async {
     final colors = ShadTheme.of(context).colorScheme;
+    final subtotal = widget.cart.subtotal;
 
     final picked = await showModalBottomSheet<Promo>(
       context: context,
@@ -93,15 +112,20 @@ class _PaymentScreenState extends State<PaymentScreen> {
           children: [
             _text('Pilih Promo / Diskon', size: 16, bold: true),
             AppSpacing.md,
-            for (final promo in promos)
+            for (final promo in _promos)
               Card(
                 color: colors.muted,
                 elevation: 0,
                 child: ListTile(
+                  enabled: promo.isApplicable(subtotal),
                   title: _text(promo.code, bold: true),
-                  subtitle: _text(promo.description, size: 12),
+                  subtitle: promo.summary.isEmpty
+                      ? null
+                      : _text(promo.description, size: 12),
                   trailing: _text(promo.label, bold: true),
-                  onTap: () => Navigator.pop(sheetContext, promo),
+                  onTap: promo.isApplicable(subtotal)
+                      ? () => Navigator.pop(sheetContext, promo)
+                      : null,
                 ),
               ),
           ],

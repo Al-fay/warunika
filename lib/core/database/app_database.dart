@@ -6,7 +6,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   static const _fileName = 'warunika.db';
-  static const _version = 2;
+  static const _version = 4;
 
   Future<Database>? _opening;
 
@@ -55,10 +55,14 @@ class AppDatabase {
     );
 
     await _createOptionTables(db);
+    await _createSaleTables(db);
+    await _createPromoTable(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) await _migrateToV2(db);
+    if (oldVersion < 3) await _createSaleTables(db);
+    if (oldVersion < 4) await _createPromoTable(db);
   }
 
   Future<void> _migrateToV2(Database db) async {
@@ -107,5 +111,69 @@ class AppDatabase {
     await db.execute(
       'CREATE INDEX idx_option_choices_group ON option_choices(group_id)',
     );
+  }
+
+  Future<void> _createSaleTables(Database db) async {
+    await db.execute('''
+    CREATE TABLE IF NOT EXISTS sales (
+      id             TEXT NOT NULL PRIMARY KEY,
+      created_at     TEXT NOT NULL,
+      subtotal       INTEGER NOT NULL CHECK (subtotal >= 0),
+      discount       INTEGER NOT NULL DEFAULT 0 CHECK (discount >= 0),
+      discount_label TEXT,
+      tax            INTEGER NOT NULL DEFAULT 0 CHECK (tax >= 0),
+      total          INTEGER NOT NULL CHECK (total >= 0),
+      payment_method TEXT NOT NULL,
+      paid           INTEGER NOT NULL CHECK (paid >= 0),
+      change_amount  INTEGER NOT NULL DEFAULT 0 CHECK (change_amount >= 0),
+      status         TEXT NOT NULL DEFAULT 'completed'
+                     CHECK (status IN ('completed', 'void'))
+    )
+  ''');
+
+    await db.execute('''
+    CREATE TABLE IF NOT EXISTS sale_items (
+      id           TEXT NOT NULL PRIMARY KEY,
+      sale_id      TEXT NOT NULL
+                   REFERENCES sales(id) ON DELETE CASCADE,
+      product_id   TEXT
+                   REFERENCES products(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      unit_price   INTEGER NOT NULL CHECK (unit_price >= 0),
+      qty          INTEGER NOT NULL CHECK (qty > 0),
+      options_json TEXT NOT NULL DEFAULT '[]'
+    )
+  ''');
+
+    await db.execute('''
+    CREATE INDEX IF NOT EXISTS idx_sales_created
+    ON sales(created_at)
+  ''');
+
+    await db.execute('''
+    CREATE INDEX IF NOT EXISTS idx_sale_items_sale
+    ON sale_items(sale_id)
+  ''');
+
+    await db.execute('''
+    CREATE INDEX IF NOT EXISTS idx_sale_items_product
+    ON sale_items(product_id)
+  ''');
+  }
+
+  Future<void> _createPromoTable(Database db) async {
+    await db.execute('''
+    CREATE TABLE promos (
+      id           TEXT NOT NULL PRIMARY KEY,
+      code         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      description  TEXT NOT NULL DEFAULT '',
+      type         TEXT NOT NULL CHECK (type IN ('percent', 'amount')),
+      value        INTEGER NOT NULL CHECK (value > 0),
+      min_purchase INTEGER NOT NULL DEFAULT 0 CHECK (min_purchase >= 0),
+      max_discount INTEGER CHECK (max_discount IS NULL OR max_discount > 0),
+      is_active    INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      CHECK (type != 'percent' OR value <= 100)
+    )
+  ''');
   }
 }
