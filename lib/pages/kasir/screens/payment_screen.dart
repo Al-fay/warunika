@@ -1,25 +1,20 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
-import 'package:warunika/components/thousands_formatter.dart';
+import 'package:warunika/core/database/payment_method_repository.dart';
 import 'package:warunika/core/database/promo_repository.dart';
+import 'package:warunika/core/database/settings_repository.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/core/utils/thousands.dart';
+import 'package:warunika/models/pay_method.dart';
 import 'package:warunika/models/product.dart';
 import 'package:warunika/models/promo.dart';
-
-enum PaymentMethod {
-  cash('Tunai', LucideIcons.banknote),
-  qris('QRIS', LucideIcons.qrCode),
-  transfer('Transfer Bank', LucideIcons.landmark),
-  card('Kartu Debit/Kredit', LucideIcons.creditCard);
-
-  const PaymentMethod(this.label, this.icon);
-
-  final String label;
-  final IconData icon;
-}
+import 'package:warunika/models/tax_settings.dart';
+import 'package:warunika/components/thousands_formatter.dart';
+import 'package:warunika/core/database/sale_repository.dart';
+import 'package:warunika/core/printing/printer_service.dart';
+import 'package:warunika/core/printing/receipt_service.dart';
+import 'package:warunika/models/sale.dart';
 
 class PaymentScreen extends StatefulWidget {
   const PaymentScreen({super.key, required this.cart});
@@ -31,47 +26,43 @@ class PaymentScreen extends StatefulWidget {
 }
 
 class _PaymentScreenState extends State<PaymentScreen> {
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Pembayaran')),
-      body: ListView(
-        padding: EdgeInsets.all(12),
-        children: [
-          _summaryCard(),
-          AppSpacing.lg,
-          _methodSection(),
-          if (_method == PaymentMethod.cash) ...[AppSpacing.lg, _cashStation()],
-          AppSpacing.lg,
-          ShadButton(
-            height: 50,
-            enabled: _canPay,
-            onPressed: _finish,
-            leading: Icon(LucideIcons.circleCheck, size: 18),
-            child: Text('Selesaikan Pembayaran'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Promo? _promo;
-  PaymentMethod _method = PaymentMethod.cash;
-  final _cashController = TextEditingController();
+  final _settingsRepo = SettingsRepository();
+  final _methodRepo = PaymentMethodRepository();
   final _promoRepo = PromoRepository();
+  final _saleRepo = SaleRepository();
+  final _cashController = TextEditingController();
+  final _receipt = ReceiptService();
 
+  TaxSettings _settings = const TaxSettings();
+  List<PayMethod> _methods = [];
   List<Promo> _promos = [];
+  PayMethod? _method;
+  Promo? _promo;
+  bool _ready = false;
+  bool _saving = false;
 
   int get _discount => _promo?.discountFor(widget.cart.subtotal) ?? 0;
-  int get _tax => ((widget.cart.subtotal - _discount) * 0.1).round();
-  int get _total => widget.cart.subtotal - _discount + _tax;
 
+  PriceBreakdown get _b =>
+      _settings.calculate(subtotal: widget.cart.subtotal, discount: _discount);
+
+  int get _total => _b.total;
   int get _paid => parseThousands(_cashController.text) ?? 0;
   int get _change => _paid - _total;
 
-  bool get _canPay =>
-      widget.cart.isNotEmpty &&
-      (_method != PaymentMethod.cash || _paid >= _total);
+  bool get _canPay {
+    final method = _method;
+    return !_saving &&
+        widget.cart.isNotEmpty &&
+        method != null &&
+        (!method.isCash || _paid >= _total);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAll();
+  }
 
   @override
   void dispose() {
@@ -79,21 +70,47 @@ class _PaymentScreenState extends State<PaymentScreen> {
     super.dispose();
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _loadPromos();
+  void _toast(String title, String message, {bool error = false}) {
+    final toast = error
+        ? ShadToast.destructive(title: Text(title), description: Text(message))
+        : ShadToast(title: Text(title), description: Text(message));
+    ShadToaster.of(context).show(toast);
+  }
+
+  Future<void> _loadAll() async {
+    try {
+      final settings = await _settingsRepo.getTaxSettings();
+      final methods = await _methodRepo.getAll(onlyActive: true);
+      final promos = await _promoRepo.getAll(onlyActive: true);
+      if (!mounted) return;
+
+      setState(() {
+        _settings = settings;
+        _methods = methods;
+        _method = methods.firstOrNull;
+        _promos = promos;
+        _ready = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _ready = true);
+      ShadToaster.of(context).show(
+        ShadToast.destructive(
+          title: const Text('Terjadi kesalahan'),
+          description: const Text('Gagal memuat pengaturan pembayaran'),
+        ),
+      );
+    }
   }
 
   void _setCash(int value) {
     setState(() => _cashController.text = formatThousands(value));
   }
 
-  Future<void> _loadPromos() async {
+  Future<void> _reloadSettings() async {
     try {
-      final list = await _promoRepo.getAll(onlyActive: true);
-      if (!mounted) return;
-      setState(() => _promos = list);
+      final s = await _settingsRepo.getTaxSettings();
+      if (mounted) setState(() => _settings = s);
     } catch (_) {}
   }
 
@@ -108,12 +125,18 @@ class _PaymentScreenState extends State<PaymentScreen> {
       isScrollControlled: true,
       backgroundColor: colors.card,
       builder: (sheetContext) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _text('Pilih Promo / Diskon', size: 16, bold: true),
             AppSpacing.md,
+            if (_promos.isEmpty)
+              _text(
+                'Belum ada promo aktif. Tambahkan di Pengaturan > Diskon & Promo.',
+                size: 13,
+                color: colors.mutedForeground,
+              ),
             for (final promo in _promos)
               Card(
                 color: colors.muted,
@@ -123,7 +146,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   title: _text(promo.code, bold: true),
                   subtitle: promo.summary.isEmpty
                       ? null
-                      : _text(promo.description, size: 12),
+                      : _text(promo.summary, size: 12),
                   trailing: _text(promo.label, bold: true),
                   onTap: promo.isApplicable(subtotal)
                       ? () => Navigator.pop(sheetContext, promo)
@@ -134,47 +157,171 @@ class _PaymentScreenState extends State<PaymentScreen> {
         ),
       ),
     );
+
     if (picked != null && mounted) setState(() => _promo = picked);
   }
 
+  Future<void> _afterPaid(Sale sale, String message) async {
+    var shouldPrint = false;
+    try {
+      final r = await _settingsRepo.getReceiptSettings();
+      shouldPrint = r.autoPrint && r.hasPrinter;
+    } catch (_) {
+      // Tanpa pengaturan, tanya kasir saja
+    }
+
+    if (!shouldPrint && mounted) {
+      shouldPrint =
+          await showShadDialog<bool>(
+            context: context,
+            builder: (dialogContext) => ShadDialog.alert(
+              title: const Text('Pembayaran berhasil'),
+              description: Text(message),
+              actions: [
+                ShadButton.outline(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Selesai'),
+                ),
+                ShadButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Cetak Struk'),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+    }
+
+    if (shouldPrint && mounted) await _printReceipt(sale);
+
+    if (mounted) {
+      _toast('Pembayaran berhasil', message);
+      Navigator.pop(context);
+    }
+  }
+
+  Future<void> _printReceipt(Sale sale) async {
+    String? problem;
+    try {
+      await _receipt.printSale(sale);
+    } on PrintException catch (e) {
+      problem = e.message;
+    } catch (_) {
+      problem = 'Terjadi kesalahan pada printer.';
+    }
+
+    if (problem != null && mounted) {
+      _toast(
+        'Struk gagal dicetak',
+        '$problem Transaksi sudah tersimpan, cetak ulang dari Riwayat.',
+        error: true,
+      );
+    }
+  }
+
   Future<void> _finish() async {
-    final confirmed = await showShadDialog(
+    final method = _method;
+    if (method == null) return;
+
+    final confirmed = await showShadDialog<bool>(
       context: context,
       builder: (dialogContext) => ShadDialog.alert(
-        title: Text("Selesaikan Pembayaran?"),
-        description: Text('${_method.label} - ${rupiah(_total)}'),
+        title: const Text('Selesaikan pembayaran?'),
+        description: Text('${method.name} • ${rupiah(_total)}'),
         actions: [
           ShadButton.outline(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text('Batal'),
+            child: const Text('Batal'),
           ),
           ShadButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text("Ya, Bayar"),
+            child: const Text('Ya, Bayar'),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
 
-    final message = _method == PaymentMethod.cash
-        ? 'Kembalian ${rupiah(_change)}'
-        : 'Dibayar dengan ${_method.label}';
+    setState(() => _saving = true);
+    try {
+      final sale = await _saleRepo.checkout(
+        cart: widget.cart,
+        methodId: method.id,
+        promoId: _promo?.id,
+        paid: method.isCash ? _paid : null,
+        expectedTotal: _total,
+      );
+      if (!mounted) return;
 
-    widget.cart.clear();
+      final message = method.isCash
+          ? 'Kembalian ${rupiah(sale.change)}'
+          : 'Dibayar dengan ${sale.paymentMethod}';
 
-    ShadToaster.of(context).show(
-      ShadToast(title: Text("Pembayaran Berhasil"), description: Text(message)),
+      widget.cart.clear();
+      await _afterPaid(sale, message);
+    } on TotalChangedException catch (e) {
+      await _reloadSettings();
+      if (mounted) {
+        _toast(
+          'Total berubah',
+          '${e.message} Total baru ${rupiah(e.newTotal)}.',
+          error: true,
+        );
+      }
+    } on CheckoutException catch (e) {
+      if (mounted) _toast('Tidak bisa menyelesaikan', e.message, error: true);
+    } catch (_) {
+      if (mounted) {
+        _toast(
+          'Terjadi kesalahan',
+          'Pembayaran gagal disimpan. Coba lagi.',
+          error: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  // ---------- Tampilan ----------
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pembayaran')),
+      body: !_ready
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.all(12),
+              children: [
+                _summaryCard(),
+                AppSpacing.lg,
+                _methodSection(),
+                if (_method?.isCash ?? false) ...[
+                  AppSpacing.lg,
+                  _cashSection(),
+                ],
+                AppSpacing.lg,
+                ShadButton(
+                  height: 50,
+                  enabled: _canPay,
+                  onPressed: _finish,
+                  leading: const Icon(LucideIcons.circleCheck, size: 18),
+                  child: const Text('Selesaikan Pembayaran'),
+                ),
+                AppSpacing.md,
+              ],
+            ),
     );
-    Navigator.pop(context);
   }
 
   Widget _summaryCard() {
     final colors = ShadTheme.of(context).colorScheme;
     final count = widget.cart.fold<int>(0, (sum, e) => sum + e.qty);
+    final b = _b;
 
     return Container(
-      padding: EdgeInsets.all(14),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.card,
         border: Border.all(color: colors.border),
@@ -195,13 +342,16 @@ class _PaymentScreenState extends State<PaymentScreen> {
           for (final item in widget.cart) _itemRow(item),
           _promoButton(),
           AppSpacing.sm,
-          _priceRow('Subtotal', widget.cart.subtotal),
-          if (_promo != null) ...[
+          _priceRow('Subtotal', b.subtotal),
+          if (_discount > 0) ...[
             AppSpacing.xs,
             _priceRow('Diskon', -_discount),
           ],
-          AppSpacing.xs,
-          _priceRow('Pajak (PB1 10%)', _tax),
+          if (b.service > 0) ...[
+            AppSpacing.xs,
+            _priceRow(b.serviceLabel, b.service),
+          ],
+          if (b.tax > 0) ...[AppSpacing.xs, _priceRow(b.taxLabel, b.tax)],
           const Divider(height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -263,11 +413,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _text(item.product.name),
-                _text(
-                  item.options.join(', '),
-                  size: 12,
-                  color: colors.mutedForeground,
-                ),
+                if (item.options.isNotEmpty)
+                  _text(
+                    item.options.join(', '),
+                    size: 12,
+                    color: colors.mutedForeground,
+                  ),
               ],
             ),
           ),
@@ -283,9 +434,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
     return ListTile(
       tileColor: colors.primary.withValues(alpha: 0.07),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadiusGeometry.circular(12),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       leading: Icon(LucideIcons.tag, color: colors.primary),
       title: _text(
         _promo?.code ?? 'Tambah Promo / Diskon',
@@ -295,23 +444,23 @@ class _PaymentScreenState extends State<PaymentScreen> {
       trailing: _promo == null
           ? Icon(LucideIcons.chevronRight, color: colors.primary)
           : IconButton(
-              tooltip: 'Hapup Promo',
-              icon: Icon(LucideIcons.x, size: 18),
+              tooltip: 'Hapus promo',
+              icon: const Icon(LucideIcons.x, size: 18),
               onPressed: () => setState(() => _promo = null),
             ),
       onTap: _pickPromo,
     );
   }
 
-  Widget _methodCard(PaymentMethod method) {
+  Widget _methodCard(PayMethod method) {
     final colors = ShadTheme.of(context).colorScheme;
-    final selected = method == _method;
+    final selected = method.id == _method?.id;
 
     return GestureDetector(
       onTap: () => setState(() => _method = method),
       child: AnimatedContainer(
-        duration: Duration(milliseconds: 200),
-        padding: EdgeInsets.all(12),
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: selected
               ? colors.primary.withValues(alpha: 0.08)
@@ -331,7 +480,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   Icon(LucideIcons.circleCheck, color: colors.primary),
               ],
             ),
-            _text(method.label),
+            Text(
+              method.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.getText(size: 14, color: colors.foreground),
+            ),
           ],
         ),
       ),
@@ -339,34 +493,41 @@ class _PaymentScreenState extends State<PaymentScreen> {
   }
 
   Widget _methodSection() {
+    final colors = ShadTheme.of(context).colorScheme;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _text('Metode Pembayaran', size: 16, bold: true),
         AppSpacing.sm,
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.7,
-          children: [
-            for (final method in PaymentMethod.values) _methodCard(method),
-          ],
-        ),
+        if (_methods.isEmpty)
+          _text(
+            'Tidak ada metode pembayaran aktif. Atur di Pengaturan.',
+            size: 13,
+            color: colors.mutedForeground,
+          )
+        else
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.7,
+            children: [for (final m in _methods) _methodCard(m)],
+          ),
       ],
     );
   }
 
-  Widget _cashStation() {
+  Widget _cashSection() {
     final colors = ShadTheme.of(context).colorScheme;
-    final enough = _change > 0;
+    final enough = _change >= 0; // uang pas (selisih 0) termasuk cukup
     final statusColor = enough ? Colors.green.shade700 : colors.destructive;
 
     return Container(
-      padding: EdgeInsets.all(14),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(16),
@@ -375,7 +536,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _text("Uang Diterima", bold: true),
+          _text('Uang Diterima', bold: true),
           AppSpacing.sm,
           Wrap(
             spacing: 8,
@@ -383,7 +544,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
             children: [
               ShadButton.outline(
                 onPressed: () => _setCash(_total),
-                child: Text("Uang Pas"),
+                child: const Text('Uang Pas'),
               ),
               for (final nominal in [50000, 100000])
                 ShadButton.outline(
@@ -393,7 +554,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
             ],
           ),
           AppSpacing.sm,
-          TextFormField(
+          TextField(
             controller: _cashController,
             keyboardType: TextInputType.number,
             inputFormatters: [const ThousandsFormatter()],
@@ -406,7 +567,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
           ),
           AppSpacing.sm,
           Container(
-            padding: EdgeInsets.all(12),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: statusColor.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),

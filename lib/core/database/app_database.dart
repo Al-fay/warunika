@@ -7,7 +7,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   static const _fileName = 'warunika.db';
-  static const _version = 5;
+  static const _version = 7;
 
   Future<Database>? _opening;
 
@@ -59,6 +59,8 @@ class AppDatabase {
     await _createSaleTables(db);
     await _createPromoTable(db);
     await _createSettingsTables(db);
+    await _migrateToV6(db);
+    await _migrateToV7(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -66,6 +68,8 @@ class AppDatabase {
     if (oldVersion < 3) await _createSaleTables(db);
     if (oldVersion < 4) await _createPromoTable(db);
     if (oldVersion < 5) await _createSettingsTables(db);
+    if (oldVersion < 6) await _migrateToV6(db);
+    if (oldVersion < 7) await _migrateToV7(db);
   }
 
   Future<void> _migrateToV2(Database db) async {
@@ -200,7 +204,6 @@ class AppDatabase {
     )
   ''');
 
-    // Empat metode awal, sama seperti yang sudah tampil di pembayaran
     const seeds = <(String name, String icon, bool isCash)>[
       ('Tunai', 'banknote', true),
       ('QRIS', 'qrcode', false),
@@ -220,5 +223,17 @@ class AppDatabase {
       });
     }
     await batch.commit(noResult: true);
+  }
+
+  Future<void> _migrateToV6(Database db) async {
+    await db.execute(
+      'ALTER TABLE sales ADD COLUMN service INTEGER NOT NULL DEFAULT 0 CHECK (service >= 0)',
+    );
+    await db.execute('ALTER TABLE sales ADD COLUMN service_label TEXT');
+    await db.execute('ALTER TABLE sales ADD COLUMN tax_label TEXT');
+  }
+
+  Future<void> _migrateToV7(Database db) async {
+    await db.execute('ALTER TABLE sales ADD COLUMN voided_at TEXT');
   }
 }

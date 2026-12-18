@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:warunika/pages/history/screens/history_screen.dart';
 import 'package:warunika/pages/kasir/screens/kasir_screen.dart';
-import 'package:warunika/pages/riwayat/screens/riwayat_screen.dart';
 import 'package:warunika/pages/dashboard/screens/dashboard_screen.dart';
 import 'package:warunika/pages/setting/screen/setting_screen.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -17,7 +17,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   final List<Widget> _screens = const [
     KasirScreen(),
-    RiwayatScreen(),
+    HistoryScreen(),
     DashboardScreen(),
     SettingScreen(),
   ];

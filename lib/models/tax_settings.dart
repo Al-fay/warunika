@@ -21,8 +21,8 @@ class PriceBreakdown {
 class TaxSettings {
   const TaxSettings({
     this.taxEnabled = true,
-    this.taxName = 'PB1',
-    this.taxPercent = 10,
+    this.taxName = '',
+    this.taxPercent = 0,
     this.serviceEnabled = false,
     this.servicePercent = 0,
   });

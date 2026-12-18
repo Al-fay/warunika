@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:warunika/core/database/settings_repository.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/models/product.dart';
 import 'package:warunika/pages/kasir/widgets/quantity_stepper.dart';
 import 'package:warunika/pages/kasir/widgets/square_icon_button.dart';
+import 'package:warunika/models/tax_settings.dart';
 
 Future<void> showCartSheet(
   BuildContext context, {
@@ -47,6 +49,22 @@ class CartSheet extends StatefulWidget {
 }
 
 class _CartSheetState extends State<CartSheet> {
+  final _settingsRepo = SettingsRepository();
+  TaxSettings _tax = const TaxSettings();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTax();
+  }
+
+  Future<void> _loadTax() async {
+    try {
+      final s = await _settingsRepo.getTaxSettings();
+      if (mounted) setState(() => _tax = s);
+    } catch (_) {}
+  }
+
   void _update(VoidCallback change) {
     setState(change);
     widget.onChanged();
@@ -268,14 +286,21 @@ class _CartSheetState extends State<CartSheet> {
 
   Widget _summary() {
     final colors = ShadTheme.of(context).colorScheme;
-
-    final subtotal = widget.cart.subtotal;
-    final tax = widget.cart.tax;
-    final total = widget.cart.grandTotal;
-
+    final b = _tax.calculate(subtotal: widget.cart.subtotal);
     final small = AppTypography.getText(
       size: 12,
       color: colors.mutedForeground,
+    );
+
+    Widget line(String label, int value) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: small),
+          Text(rupiah(value), style: small),
+        ],
+      ),
     );
 
     return Column(
@@ -283,23 +308,19 @@ class _CartSheetState extends State<CartSheet> {
       children: [
         const Divider(height: 1),
         AppSpacing.sm,
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text("Subtotal & pajak (PB1 10%)", style: small),
-            Text("${rupiah(subtotal)} + ${rupiah(tax)}", style: small),
-          ],
-        ),
+        line('Subtotal', b.subtotal),
+        if (b.service > 0) line(b.serviceLabel, b.service),
+        if (b.tax > 0) line(b.taxLabel, b.tax),
         AppSpacing.sm,
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              "Total Pembayaran",
+              'Total Pembayaran',
               style: AppTypography.getText(size: 14, color: colors.foreground),
             ),
             Text(
-              rupiah(total),
+              rupiah(b.total),
               style: AppTypography.getText(
                 size: 18,
                 weight: AppTypography.bold,
@@ -308,24 +329,26 @@ class _CartSheetState extends State<CartSheet> {
             ),
           ],
         ),
+        AppSpacing.xs,
+        Text('Promo dipilih di halaman pembayaran', style: small),
         AppSpacing.md,
         FilledButton(
           onPressed: widget.cart.isEmpty
               ? null
               : () {
                   Navigator.pop(context);
-                  widget.onPay(total);
+                  widget.onPay(b.total);
                 },
           style: FilledButton.styleFrom(
             backgroundColor: colors.primary,
             foregroundColor: colors.primaryForeground,
-            minimumSize: Size.fromHeight(48),
+            minimumSize: const Size.fromHeight(48),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
           ),
           child: Text(
-            'Lanjut ke Pembayaran - ${rupiah(total)}',
+            'Lanjut ke Pembayaran • ${rupiah(b.total)}',
             style: AppTypography.getText(
               size: 14,
               weight: AppTypography.semibold,

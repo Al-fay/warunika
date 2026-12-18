@@ -1,14 +1,65 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:warunika/core/database/data_events.dart';
+import 'package:warunika/core/database/payment_method_repository.dart';
+import 'package:warunika/core/database/settings_repository.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/widgets/global_app_bar.dart';
 import 'package:warunika/pages/product/screens/product_manage_screen.dart';
 import 'package:warunika/pages/promo/screens/promo_screen.dart';
+import 'package:warunika/pages/setting/screen/payment_method_screen.dart';
+import 'package:warunika/pages/setting/screen/printer_settings_screen.dart';
+import 'package:warunika/pages/setting/screen/tax_settings_screen.dart';
 import 'package:warunika/pages/setting/widgets/menu_group.dart';
 import 'package:warunika/pages/setting/widgets/profile_card.dart';
 
-class SettingScreen extends StatelessWidget {
+class SettingScreen extends StatefulWidget {
   const SettingScreen({super.key});
+
+  @override
+  State<SettingScreen> createState() => _SettingScreenState();
+}
+
+class _SettingScreenState extends State<SettingScreen> {
+  final _settingsRepo = SettingsRepository();
+  String _taxSummary = '';
+  String _printerSummary = '';
+  bool _printerReady = false;
+  String _methodSummary = '';
+
+  final _methodRepo = PaymentMethodRepository();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSummary();
+    DataEvents.settings.addListener(_loadSummary);
+  }
+
+  @override
+  void dispose() {
+    DataEvents.settings.removeListener(_loadSummary);
+    super.dispose();
+  }
+
+  Future<void> _loadSummary() async {
+    try {
+      final receipt = await _settingsRepo.getReceiptSettings();
+      final tax = await _settingsRepo.getTaxSettings();
+      final methods = await _methodRepo.getAll(onlyActive: true);
+      if (!mounted) return;
+
+      setState(() {
+        _taxSummary = tax.summary;
+        _methodSummary = methods.map((m) => m.name).join(', ');
+        _printerReady = receipt.hasPrinter;
+        _printerSummary =
+            '${receipt.printerName ?? 'Belum dipilih'} · ${receipt.paperMm}mm';
+      });
+    } catch (_) {
+      // Ringkasan hanya hiasan, kegagalannya tidak perlu mengganggu layar
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,20 +103,32 @@ class SettingScreen extends StatelessWidget {
               MenuItem(
                 icon: LucideIcons.banknote,
                 title: "Metode Pembayaran",
-                onTap: () => _soon(context, 'Metode Pembayaran'),
-              ),
-              MenuItem(
-                icon: LucideIcons.printer,
-                title: "Printer & Struk Belanja",
-                subtitle: 'Terhubung · 58mm',
-                subtitleColor: Colors.green.shade700,
-                onTap: () => _soon(context, 'Printer & Struk'),
+                subtitle: _methodSummary.isEmpty ? null : _methodSummary,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => PaymentMethodScreen()),
+                ),
               ),
               MenuItem(
                 icon: LucideIcons.percent,
                 title: 'Pajak & Biaya Layanan',
-                subtitle: 'PB1 10% · Layanan 0%',
-                onTap: () => _soon(context, 'Pajak & Biaya'),
+                subtitle: _taxSummary.isEmpty ? null : _taxSummary,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const TaxSettingsScreen()),
+                ),
+              ),
+              MenuItem(
+                icon: LucideIcons.printer,
+                title: 'Printer & Struk Belanja',
+                subtitle: _printerSummary.isEmpty ? null : _printerSummary,
+                subtitleColor: _printerReady ? Colors.green.shade700 : null,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const PrinterSettingsScreen(),
+                  ),
+                ),
               ),
             ],
           ),

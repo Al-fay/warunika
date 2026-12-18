@@ -70,5 +70,9 @@
 	<string>Kamera dipakai untuk scan barcode produk</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Memilih foto produk dari galeri</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Bluetooth dipakai untuk menyambung ke printer struk</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>Bluetooth dipakai untuk menyambung ke printer struk</string>
 </dict>
 </plist>

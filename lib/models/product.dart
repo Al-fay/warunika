@@ -78,6 +78,4 @@ String rupiah(int value) => 'Rp ${formatThousands(value)}';
 
 extension CartTotals on List<CartItem> {
   int get subtotal => fold(0, (sum, e) => sum + e.total);
-  int get tax => (subtotal * 0.1).round();
-  int get grandTotal => subtotal + tax;
 }
