@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 import 'package:warunika/core/database/app_database.dart';
 import 'package:warunika/core/database/data_events.dart';
+import 'package:warunika/core/database/notification_repository.dart';
 import 'package:warunika/core/utils/id.dart';
+import 'package:warunika/models/app_notification.dart';
 import 'package:warunika/models/pay_method.dart';
 import 'package:warunika/models/product.dart';
 import 'package:warunika/models/promo.dart';
@@ -55,12 +57,14 @@ class SaleRepository {
     final db = await _db;
 
     final sale = await db.transaction<Sale>((txn) async {
+      final costs = <String, int?>{};
+
       // 1. Produk: masih ada, aktif, harga sama, stok cukup
       for (final e in need.entries) {
         final n = e.value;
         final rows = await txn.rawQuery(
           '''
-          SELECT p.price, p.stock, p.is_active, c.is_active AS category_active
+          SELECT p.price, p.stock, p.cost, p.is_active, c.is_active AS category_active
           FROM products p
           JOIN categories c ON c.id = p.category_id
           WHERE p.id = ?
@@ -82,6 +86,8 @@ class SaleRepository {
         if ((row['stock'] as int) < n.qty) {
           throw CheckoutException('Stok ${n.name} tinggal ${row['stock']}');
         }
+
+        costs[e.key] = row['cost'] as int?;
       }
 
       // 2. Pajak dan biaya layanan terbaru
@@ -144,6 +150,10 @@ class SaleRepository {
         }
       }
 
+      for (final id in need.keys) {
+        await NotificationRepository.syncStock(txn, id);
+      }
+
       // 8. Catat transaksi. Nama dan harga disalin saat itu juga,
       //    jadi riwayat tidak berubah kalau produknya diedit atau dihapus
       final id = generateId();
@@ -173,6 +183,7 @@ class SaleRepository {
           'product_id': item.product.id,
           'product_name': item.product.name,
           'unit_price': item.unitPrice,
+          'unit_cost': costs[item.product.id],
           'qty': item.qty,
           'options_json': jsonEncode(item.options),
         });
@@ -207,6 +218,7 @@ class SaleRepository {
 
     // Stok berubah: kasir dan layar lain memuat ulang otomatis
     DataEvents.catalogChanged();
+    DataEvents.notificationsChanged();
     DataEvents.salesChanged();
     return sale;
   }
@@ -252,7 +264,7 @@ class SaleRepository {
     final lost = await db.transaction<int>((txn) async {
       final rows = await txn.query(
         'sales',
-        columns: ['status'],
+        columns: ['status', 'total'],
         where: 'id = ?',
         whereArgs: [saleId],
       );
@@ -263,6 +275,8 @@ class SaleRepository {
         throw const CheckoutException('Transaksi ini sudah dibatalkan');
       }
 
+      final total = rows.first['total'] as int;
+      final restored = <String>{};
       final changed = await txn.update(
         'sales',
         {
@@ -298,7 +312,23 @@ class SaleRepository {
           [qty, productId],
         );
         if (updated == 0) notRestored += qty;
+        if (updated > 0) restored.add(productId);
       }
+
+      for (final id in restored) {
+        await NotificationRepository.syncStock(
+          txn,
+          id,
+        ); // stok naik: notifikasi stok selesai
+      }
+      await NotificationRepository.add(
+        txn,
+        type: NotificationType.saleVoid,
+        title: 'Transaksi dibatalkan',
+        body: '#${saleId.substring(0, 8).toUpperCase()} • ${rupiah(total)}',
+        targetId: saleId,
+        dedupKey: 'void:$saleId',
+      );
       return notRestored;
     });
 

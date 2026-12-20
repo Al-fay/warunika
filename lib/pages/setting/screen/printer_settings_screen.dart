@@ -11,6 +11,7 @@ import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/models/receipt_settings.dart';
 import 'package:warunika/models/sale.dart';
+import 'package:warunika/models/store_profile.dart';
 
 class PrinterSettingsScreen extends StatefulWidget {
   const PrinterSettingsScreen({super.key});
@@ -21,15 +22,15 @@ class PrinterSettingsScreen extends StatefulWidget {
 
 class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
   final _repo = SettingsRepository();
-  final _shop = TextEditingController();
-  final _address = TextEditingController();
   final _footer = TextEditingController();
 
   int _paperMm = 58;
   bool _autoPrint = false;
+  int? _columns;
   String? _mac;
   String? _name;
 
+  StoreProfile _store = const StoreProfile();
   ReceiptSettings _saved = const ReceiptSettings();
   bool _loading = true;
   bool _saving = false;
@@ -44,8 +45,6 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
 
   @override
   void dispose() {
-    _shop.dispose();
-    _address.dispose();
     _footer.dispose();
     super.dispose();
   }
@@ -60,17 +59,18 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
   Future<void> _load() async {
     try {
       final s = await _repo.getReceiptSettings();
+      final store = await _repo.getStoreProfile();
       if (!mounted) return;
 
       setState(() {
+        _store = store;
         _saved = s;
-        _shop.text = s.shopName;
-        _address.text = s.address;
         _footer.text = s.footer;
         _paperMm = s.paperMm;
         _autoPrint = s.autoPrint;
         _mac = s.printerMac;
         _name = s.printerName;
+        _columns = s.columns;
         _loading = false;
       });
     } catch (_) {
@@ -81,11 +81,10 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
   }
 
   ReceiptSettings _current() => ReceiptSettings(
-    shopName: _shop.text,
-    address: _address.text,
     footer: _footer.text,
     paperMm: _paperMm,
     autoPrint: _autoPrint,
+    columns: _columns,
     printerMac: _mac,
     printerName: _name,
   );
@@ -109,6 +108,7 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
         _saving = false;
         _error = null;
       });
+
       _toast('Berhasil', 'Pengaturan struk disimpan');
     } catch (_) {
       if (!mounted) return;
@@ -180,6 +180,7 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
       _name = picked.name;
       _error = null;
     });
+    await _save();
   }
 
   Future<void> _testPrint() async {
@@ -189,9 +190,31 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
     setState(() => _testing = true);
     try {
       final s = _current();
-      final bytes = EscPos.encode(ReceiptBuilder.build(_sample(), s));
+      final bytes = EscPos.encode(ReceiptBuilder.build(_sample(), s, _store));
       await PrinterService.instance.print(bytes, mac: mac);
       if (mounted) _toast('Tes cetak terkirim', 'Periksa hasil di printer');
+    } on PrintException catch (e) {
+      if (mounted) _toast('Gagal mencetak', e.message, error: true);
+    } catch (_) {
+      if (mounted) {
+        _toast('Gagal mencetak', 'Terjadi kesalahan pada printer', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  Future<void> _calibrate() async {
+    final mac = _mac;
+    if (mac == null) return;
+
+    setState(() => _testing = true);
+    try {
+      final bytes = EscPos.encode(ReceiptBuilder.calibration(_paperMm));
+      await PrinterService.instance.print(bytes, mac: mac);
+      if (mounted) {
+        _toast('Kalibrasi tercetak', 'Pilih baris terpanjang yang masih utuh');
+      }
     } on PrintException catch (e) {
       if (mounted) _toast('Gagal mencetak', e.message, error: true);
     } catch (_) {
@@ -260,6 +283,9 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
                     ],
                   ),
                   AppSpacing.md,
+                  _label('Lebar cetak (karakter per baris)'),
+                  _widthControl(),
+                  AppSpacing.md,
                   ShadSwitch(
                     value: _autoPrint,
                     onChanged: (v) => setState(() => _autoPrint = v),
@@ -269,20 +295,13 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
                 ]),
                 AppSpacing.md,
                 _card('Isi Struk', [
-                  _label('Nama toko'),
-                  ShadInput(
-                    controller: _shop,
-                    placeholder: const Text('Nama toko'),
-                    inputFormatters: [LengthLimitingTextInputFormatter(32)],
-                    onChanged: (_) => _changed(),
-                  ),
-                  AppSpacing.md,
-                  _label('Alamat / kontak (opsional)'),
-                  ShadInput(
-                    controller: _address,
-                    placeholder: const Text('Contoh: Jl. Merdeka 1, Pemalang'),
-                    inputFormatters: [LengthLimitingTextInputFormatter(64)],
-                    onChanged: (_) => _changed(),
+                  Text(
+                    'Nama, alamat, dan telepon di bagian atas struk diambil dari Data Toko '
+                    '(Pengaturan > Edit di kartu profil).',
+                    style: AppTypography.getText(
+                      size: 12,
+                      color: ShadTheme.of(context).colorScheme.mutedForeground,
+                    ),
                   ),
                   AppSpacing.md,
                   _label('Catatan bawah (opsional)'),
@@ -446,7 +465,10 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
         type: MaterialType.transparency,
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          onTap: () => setState(() => _paperMm = mm),
+          onTap: () => setState(() {
+            _paperMm = mm;
+            _columns = null;
+          }),
           child: SizedBox(
             height: 44,
             child: Center(
@@ -468,10 +490,25 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
   Widget _preview() {
     final colors = ShadTheme.of(context).colorScheme;
     final s = _current();
-    final text = ReceiptBuilder.toPlainText(
-      ReceiptBuilder.build(_sample(), s),
-      s.chars,
+    final lines = ReceiptBuilder.build(_sample(), s, _store);
+
+    const base = 11.0;
+    TextStyle style({bool bold = false, bool large = false}) => TextStyle(
+      fontFamily: 'monospace',
+      fontFamilyFallback: const ['Courier New', 'Courier', 'RobotoMono'],
+      fontSize: large ? base * 2 : base, // nama toko tampil 2x lebih besar
+      fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+      height: 1.3,
+      color: colors.foreground,
     );
+
+    // Lebar kertas = lebar sekian karakter pada font yang sama
+    final painter = TextPainter(
+      text: TextSpan(text: '0' * s.chars, style: style()),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final paperWidth = painter.width.ceilToDouble() + 10;
+    painter.dispose();
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -481,16 +518,106 @@ class _PrinterSettingsScreenState extends State<PrinterSettingsScreen> {
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Text(
-          text,
-          style: TextStyle(
-            fontFamily: 'monospace', // lebar huruf sama, seperti di kertas
-            fontSize: 11,
-            height: 1.3,
-            color: colors.foreground,
+        child: SizedBox(
+          width: paperWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final line in lines)
+                _previewLine(line, style(bold: line.bold, large: line.large)),
+            ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _previewLine(ReceiptLine line, TextStyle style) {
+    final isRule =
+        line.text.isNotEmpty && line.text.replaceAll('-', '').isEmpty;
+    if (isRule) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Divider(height: 1, color: style.color),
+      );
+    }
+
+    return Text(
+      line.text,
+      softWrap: false,
+      textScaler: TextScaler.noScaling,
+      textAlign: switch (line.align) {
+        ReceiptAlign.left => TextAlign.left,
+        ReceiptAlign.center => TextAlign.center,
+        ReceiptAlign.right => TextAlign.right,
+      },
+      style: style,
+    );
+  }
+
+  Widget _widthControl() {
+    final colors = ShadTheme.of(context).colorScheme;
+    final chars = _current().chars;
+    final auto = _columns == null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            ShadIconButton.outline(
+              icon: const Icon(LucideIcons.minus, size: 18),
+              onPressed: chars > 20
+                  ? () => setState(() => _columns = chars - 1)
+                  : null,
+            ),
+            Expanded(
+              child: Center(
+                child: Text(
+                  auto ? '$chars (otomatis)' : '$chars',
+                  style: AppTypography.getText(
+                    size: 16,
+                    weight: AppTypography.bold,
+                    color: colors.foreground,
+                  ),
+                ),
+              ),
+            ),
+            ShadIconButton.outline(
+              icon: const Icon(LucideIcons.plus, size: 18),
+              onPressed: chars < 64
+                  ? () => setState(() => _columns = chars + 1)
+                  : null,
+            ),
+          ],
+        ),
+        AppSpacing.xs,
+        Text(
+          'Kalau harga di kanan terpotong, kurangi angkanya. Tekan Cetak '
+          'Kalibrasi untuk mencari angka yang pas.',
+          style: AppTypography.getText(size: 12, color: colors.mutedForeground),
+        ),
+        AppSpacing.sm,
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: ShadButton.outline(
+                enabled: _mac != null && !_testing,
+                onPressed: _calibrate,
+                child: const Text('Cetak Kalibrasi'),
+              ),
+            ),
+            if (!auto)
+              Expanded(
+                child: ShadButton.ghost(
+                  onPressed: () => setState(() => _columns = null),
+                  child: const Text('Otomatis'),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

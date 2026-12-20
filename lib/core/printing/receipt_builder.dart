@@ -2,6 +2,7 @@ import 'package:warunika/core/utils/date_format.dart';
 import 'package:warunika/core/utils/thousands.dart';
 import 'package:warunika/models/receipt_settings.dart';
 import 'package:warunika/models/sale.dart';
+import 'package:warunika/models/store_profile.dart';
 
 enum ReceiptAlign { left, center, right }
 
@@ -76,7 +77,11 @@ abstract final class ReceiptBuilder {
     return '$shown${' ' * (gap < 1 ? 1 : gap)}$r';
   }
 
-  static List<ReceiptLine> build(Sale sale, ReceiptSettings s) {
+  static List<ReceiptLine> build(
+    Sale sale,
+    ReceiptSettings s,
+    StoreProfile store,
+  ) {
     final w = s.chars;
     final lines = <ReceiptLine>[];
     String n(int v) => formatThousands(v);
@@ -102,8 +107,9 @@ abstract final class ReceiptBuilder {
       lines.add(ReceiptLine(row(left, right, w), bold: bold));
     }
 
-    addCenter(s.shopName, bold: true, large: true);
-    if (s.address.isNotEmpty) addCenter(s.address);
+    addCenter(store.name, bold: true, large: true);
+    if (store.address.isNotEmpty) addCenter(store.address);
+    if (store.phone.isNotEmpty) addCenter('Telp ${store.phone}');
     rule();
     addRow(sale.shortId, formatDateTime(sale.createdAt));
     if (sale.isVoid) addCenter('*** DIBATALKAN ***', bold: true);
@@ -157,5 +163,27 @@ abstract final class ReceiptBuilder {
           };
         })
         .join('\n');
+  }
+
+  /// Baris dengan panjang berbeda-beda, masing-masing berakhir '|'.
+  /// Baris terpanjang yang '|'-nya masih utuh = lebar printer
+  static List<ReceiptLine> calibration(int paperMm) {
+    final sizes = paperMm == 80
+        ? [40, 42, 44, 46, 48, 50, 52]
+        : [28, 29, 30, 31, 32, 33, 34, 36];
+
+    return [
+      const ReceiptLine(
+        'KALIBRASI LEBAR',
+        align: ReceiptAlign.center,
+        bold: true,
+      ),
+      const ReceiptLine('Cari baris terpanjang'),
+      const ReceiptLine('yang tanda | di ujung'),
+      const ReceiptLine('kanannya masih utuh.'),
+      const ReceiptLine('Angka di awal baris itu'),
+      const ReceiptLine('adalah lebar printer.'),
+      for (final n in sizes) ReceiptLine('${'$n>'.padRight(n - 1, '=')}|'),
+    ];
   }
 }

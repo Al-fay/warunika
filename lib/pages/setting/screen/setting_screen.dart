@@ -5,6 +5,7 @@ import 'package:warunika/core/database/payment_method_repository.dart';
 import 'package:warunika/core/database/settings_repository.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/widgets/global_app_bar.dart';
+import 'package:warunika/models/store_profile.dart';
 import 'package:warunika/pages/product/screens/product_manage_screen.dart';
 import 'package:warunika/pages/promo/screens/promo_screen.dart';
 import 'package:warunika/pages/setting/screen/payment_method_screen.dart';
@@ -12,6 +13,7 @@ import 'package:warunika/pages/setting/screen/printer_settings_screen.dart';
 import 'package:warunika/pages/setting/screen/tax_settings_screen.dart';
 import 'package:warunika/pages/setting/widgets/menu_group.dart';
 import 'package:warunika/pages/setting/widgets/profile_card.dart';
+import 'package:warunika/pages/setting/widgets/store_profile_sheet.dart';
 
 class SettingScreen extends StatefulWidget {
   const SettingScreen({super.key});
@@ -28,6 +30,7 @@ class _SettingScreenState extends State<SettingScreen> {
   String _methodSummary = '';
 
   final _methodRepo = PaymentMethodRepository();
+  StoreProfile _store = const StoreProfile();
 
   @override
   void initState() {
@@ -47,10 +50,12 @@ class _SettingScreenState extends State<SettingScreen> {
       final receipt = await _settingsRepo.getReceiptSettings();
       final tax = await _settingsRepo.getTaxSettings();
       final methods = await _methodRepo.getAll(onlyActive: true);
+      final store = await _settingsRepo.getStoreProfile();
       if (!mounted) return;
 
       setState(() {
         _taxSummary = tax.summary;
+        _store = store;
         _methodSummary = methods.map((m) => m.name).join(', ');
         _printerReady = receipt.hasPrinter;
         _printerSummary =
@@ -58,6 +63,36 @@ class _SettingScreenState extends State<SettingScreen> {
       });
     } catch (_) {
       // Ringkasan hanya hiasan, kegagalannya tidak perlu mengganggu layar
+    }
+  }
+
+  String get _storeDetail =>
+      [_store.email, _store.phone, _store.address].firstWhere(
+        (t) => t.isNotEmpty,
+        orElse: () => 'Ketuk Edit untuk melengkapi data toko',
+      );
+
+  Future<void> _editStore() async {
+    final result = await showStoreProfileSheet(context, initial: _store);
+    if (result == null || !mounted) return;
+
+    try {
+      await _settingsRepo.saveStoreProfile(result);
+      if (!mounted) return;
+      ShadToaster.of(context).show(
+        ShadToast(
+          title: const Text('Berhasil'),
+          description: Text('Data ${result.name} disimpan'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ShadToaster.of(context).show(
+        ShadToast.destructive(
+          title: const Text('Terjadi kesalahan'),
+          description: const Text('Gagal menyimpan data toko'),
+        ),
+      );
     }
   }
 
@@ -69,10 +104,9 @@ class _SettingScreenState extends State<SettingScreen> {
         padding: EdgeInsets.fromLTRB(16, 16, 16, 100),
         children: [
           ProfileCard(
-            name: 'Kopi Senja',
-            email: 'kopisenja@tokoflow.id',
-            plan: 'Paket Pro',
-            onEdit: () {},
+            name: _store.name,
+            detail: _storeDetail,
+            onEdit: _editStore,
           ),
           AppSpacing.lg,
           MenuGroup(

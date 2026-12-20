@@ -12,6 +12,7 @@ class Product {
     this.imageUrl,
     this.barcode,
     this.isActive = true,
+    this.cost,
   });
 
   final String id;
@@ -24,6 +25,7 @@ class Product {
   final String? imageUrl;
   final String? barcode;
   final bool isActive;
+  final int? cost;
 
   factory Product.fromMap(Map<String, Object?> map) {
     return Product(

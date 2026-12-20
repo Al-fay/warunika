@@ -7,7 +7,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   static const _fileName = 'warunika.db';
-  static const _version = 7;
+  static const _version = 9;
 
   Future<Database>? _opening;
 
@@ -61,6 +61,8 @@ class AppDatabase {
     await _createSettingsTables(db);
     await _migrateToV6(db);
     await _migrateToV7(db);
+    await _createNotificationTable(db);
+    await _migrateToV9(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -70,6 +72,8 @@ class AppDatabase {
     if (oldVersion < 5) await _createSettingsTables(db);
     if (oldVersion < 6) await _migrateToV6(db);
     if (oldVersion < 7) await _migrateToV7(db);
+    if (oldVersion < 8) await _createNotificationTable(db);
+    if (oldVersion < 9) await _migrateToV9(db);
   }
 
   Future<void> _migrateToV2(Database db) async {
@@ -235,5 +239,36 @@ class AppDatabase {
 
   Future<void> _migrateToV7(Database db) async {
     await db.execute('ALTER TABLE sales ADD COLUMN voided_at TEXT');
+  }
+
+  Future<void> _createNotificationTable(Database db) async {
+    await db.execute('''
+    CREATE TABLE notifications (
+      id         TEXT NOT NULL PRIMARY KEY,
+      type       TEXT NOT NULL CHECK (
+                   type IN ('low_stock', 'out_of_stock', 'sale_void', 'print_failed')),
+      title      TEXT NOT NULL,
+      body       TEXT NOT NULL DEFAULT '',
+      target_id  TEXT,
+      dedup_key  TEXT UNIQUE,
+      created_at TEXT NOT NULL,
+      read_at    TEXT
+    )
+  ''');
+
+    await db.execute(
+      'CREATE INDEX idx_notifications_created ON notifications(created_at)',
+    );
+  }
+
+  Future<void> _migrateToV9(Database db) async {
+    await db.execute(
+      'ALTER TABLE products ADD COLUMN cost INTEGER '
+      'CHECK (cost IS NULL OR cost >= 0)',
+    );
+    await db.execute(
+      'ALTER TABLE sale_items ADD COLUMN unit_cost INTEGER '
+      'CHECK (unit_cost IS NULL OR unit_cost >= 0)',
+    );
   }
 }

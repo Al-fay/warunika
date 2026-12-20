@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:warunika/core/database/app_database.dart';
+import 'package:warunika/core/database/notification_repository.dart';
 import 'package:warunika/models/product.dart';
 import 'package:warunika/core/database/data_events.dart';
 
@@ -97,6 +98,8 @@ class ProductRepository {
     try {
       await db.insert('products', _clean(product));
       DataEvents.catalogChanged();
+      await NotificationRepository.syncStock(db, product.id);
+      DataEvents.notificationsChanged();
     } on DatabaseException catch (e) {
       if (e.isUniqueConstraintError()) throw const DuplicateBarcodeException();
       rethrow;
@@ -115,6 +118,8 @@ class ProductRepository {
         whereArgs: [product.id],
       );
       DataEvents.catalogChanged();
+      await NotificationRepository.syncStock(db, product.id);
+      DataEvents.notificationsChanged();
     } on DatabaseException catch (e) {
       if (e.isUniqueConstraintError()) throw const DuplicateBarcodeException();
       rethrow;
@@ -125,5 +130,7 @@ class ProductRepository {
     final db = await _db;
     await db.delete('products', where: 'id = ?', whereArgs: [id]);
     DataEvents.catalogChanged();
+    await NotificationRepository.syncStock(db, id);
+    DataEvents.notificationsChanged();
   }
 }

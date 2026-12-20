@@ -82,6 +82,9 @@ class _ProductFormState extends State<_ProductForm> {
   final _picker = ImagePicker();
   late String? _imageName = widget.initial?.imageUrl;
   late bool _active = widget.initial?.isActive ?? true;
+  late final _cost = TextEditingController(
+    text: formatThousandsOrEmpty(widget.initial?.cost),
+  );
 
   final List<String> _created = [];
   bool _submitted = false;
@@ -105,6 +108,7 @@ class _ProductFormState extends State<_ProductForm> {
     _stock.dispose();
     _barcode.dispose();
     _description.dispose();
+    _cost.dispose();
     super.dispose();
   }
 
@@ -113,6 +117,8 @@ class _ProductFormState extends State<_ProductForm> {
     final price = parseThousands(_price.text);
     final stock = parseThousands(_stock.text);
     final barcode = _barcode.text.trim();
+    final costText = _cost.text.trim();
+    final cost = costText.isEmpty ? null : parseThousands(costText);
 
     final errors = <String, String>{};
     if (name.isEmpty) errors['name'] = 'Nama produk wajib diisi';
@@ -121,6 +127,9 @@ class _ProductFormState extends State<_ProductForm> {
     if (stock == null) errors['stock'] = 'Stok wajib diisi';
     if (barcode.isNotEmpty && widget.isBarcodeTaken(barcode)) {
       errors['barcode'] = 'Barcode sudah dipakai produk lain';
+    }
+    if (costText.isNotEmpty && cost == null) {
+      errors['cost'] = 'Harga modal tidak valid';
     }
 
     final seen = <String>{};
@@ -165,6 +174,7 @@ class _ProductFormState extends State<_ProductForm> {
           barcode: barcode.isEmpty ? null : barcode,
           imageUrl: _imageName,
           isActive: _active,
+          cost: cost,
         ),
         options: _groups,
       ),
@@ -314,6 +324,16 @@ class _ProductFormState extends State<_ProductForm> {
               ],
             ),
             _field(
+              'Harga modal (opsional)',
+              'cost',
+              _cost,
+              placeholder: 'Kosongkan kalau belum tahu',
+              digitsOnly: true,
+              maxLength: 9,
+              prefix: 'Rp',
+            ),
+            _marginHint(),
+            _field(
               'Barcode (opsional)',
               'barcode',
               _barcode,
@@ -412,13 +432,9 @@ class _ProductFormState extends State<_ProductForm> {
             ],
             leading: prefix == null ? null : Text(prefix),
             trailing: trailing,
-            onChanged: (_) {
-              if (error != null) {
-                setState(() {
-                  _errors = {..._errors}..remove(key);
-                });
-              }
-            },
+            onChanged: (_) => setState(() {
+              if (error != null) _errors = {..._errors}..remove(key);
+            }),
           ),
           if (error != null) ...[
             AppSpacing.xs,
@@ -523,6 +539,31 @@ class _ProductFormState extends State<_ProductForm> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _marginHint() {
+    final price = parseThousands(_price.text);
+    final cost = parseThousands(_cost.text);
+    if (price == null || price <= 0 || cost == null) {
+      return const SizedBox.shrink();
+    }
+
+    final colors = ShadTheme.of(context).colorScheme;
+    final profit = price - cost;
+    final margin = (profit * 100 / price).round();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Text(
+        profit < 0
+            ? 'Rugi ${rupiah(-profit)} per item'
+            : 'Laba ${rupiah(profit)} per item • margin $margin%',
+        style: AppTypography.getText(
+          size: 12,
+          color: profit < 0 ? colors.destructive : colors.mutedForeground,
+        ),
       ),
     );
   }

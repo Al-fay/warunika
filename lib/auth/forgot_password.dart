@@ -29,7 +29,7 @@ class ForgotPassword extends StatelessWidget {
               width: 350,
               title: Text('Lupa Password?', style: theme.textTheme.h4),
               description: Text(
-                'Masuk alamat email yang terdaftar di Akun/nWarunika Anda. Kami akan mengirimkan OTP untuk/nmengatur ulang kata sandi.',
+                'Masuk alamat email yang terdaftar di Akun\nWarunika Anda. Kami akan mengirimkan OTP untuk\nmengatur ulang kata sandi.',
                 style: AppTypography.getText(
                   size: 12,
                   weight: AppTypography.regular,

@@ -125,7 +125,7 @@ class SignUp extends StatelessWidget {
                             ),
 
                             ShadButton.link(
-                              onPressed: () => context.push('/'),
+                              onPressed: () => context.go('/sign-in'),
                               child: Text(
                                 'Masuk disini',
                                 style: AppTypography.getText(

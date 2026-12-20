@@ -7,14 +7,14 @@ class ProfileCard extends StatelessWidget {
   const ProfileCard({
     super.key,
     required this.name,
-    required this.email,
-    required this.plan,
+    required this.detail,
+    this.plan,
     required this.onEdit,
   });
 
   final String name;
-  final String email;
-  final String plan;
+  final String detail;
+  final String? plan;
   final VoidCallback onEdit;
 
   String get _initials => name
@@ -65,16 +65,17 @@ class ProfileCard extends StatelessWidget {
                     color: colors.foreground,
                   ),
                 ),
-                Text(
-                  plan,
-                  style: AppTypography.getText(
-                    size: 12,
-                    weight: AppTypography.semibold,
-                    color: colors.secondary,
+                if (plan != null)
+                  Text(
+                    plan!,
+                    style: AppTypography.getText(
+                      size: 12,
+                      weight: AppTypography.semibold,
+                      color: colors.secondary,
+                    ),
                   ),
-                ),
                 Text(
-                  email,
+                  detail,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.getText(

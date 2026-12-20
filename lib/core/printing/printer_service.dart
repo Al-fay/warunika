@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:permission_handler/permission_handler.dart';
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
+import 'package:flutter/foundation.dart';
 
-// Pesannya sudah dalam bahasa Indonesia dan siap ditampilkan
 class PrintException implements Exception {
   const PrintException(this.message);
   final String message;
@@ -67,6 +67,7 @@ class PrinterService {
       await _ensureReady();
 
       final connected = await PrintBluetoothThermal.connectionStatus;
+      debugPrint('PRINT: mac=$mac bytes=${bytes.length} connected=$connected');
       if (!connected || _connectedMac != mac) {
         if (connected) await PrintBluetoothThermal.disconnect;
         await _connect(mac);

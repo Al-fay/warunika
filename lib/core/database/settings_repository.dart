@@ -3,6 +3,8 @@ import 'package:warunika/core/database/app_database.dart';
 import 'package:warunika/core/database/data_events.dart';
 import 'package:warunika/models/receipt_settings.dart';
 import 'package:warunika/models/tax_settings.dart';
+import 'package:warunika/models/store_profile.dart';
+import 'package:warunika/models/notify_settings.dart';
 
 class SettingsRepository {
   Future<Database> get _db => AppDatabase.instance.database;
@@ -55,4 +57,19 @@ class SettingsRepository {
       for (final row in rows) row['key'] as String: row['value'] as String,
     };
   }
+
+  Future<StoreProfile> getStoreProfile() async =>
+      StoreProfile.fromMap(await _readAll());
+
+  Future<void> saveStoreProfile(StoreProfile profile) async {
+    final error = profile.validate();
+    if (error != null) throw ArgumentError(error);
+    await _writeAll(profile.toMap());
+  }
+
+  Future<NotifySettings> getNotifySettings() async =>
+      NotifySettings.fromMap(await _readAll());
+
+  Future<void> saveNotifySettings(NotifySettings settings) =>
+      _writeAll(settings.toMap());
 }

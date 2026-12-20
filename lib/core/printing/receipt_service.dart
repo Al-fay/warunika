@@ -9,6 +9,7 @@ class ReceiptService {
 
   Future<void> printSale(Sale sale) async {
     final settings = await _settingsRepo.getReceiptSettings();
+    final store = await _settingsRepo.getStoreProfile();
     final mac = settings.printerMac;
 
     if (mac == null) {
@@ -17,7 +18,7 @@ class ReceiptService {
       );
     }
 
-    final bytes = EscPos.encode(ReceiptBuilder.build(sale, settings));
+    final bytes = EscPos.encode(ReceiptBuilder.build(sale, settings, store));
     await PrinterService.instance.print(bytes, mac: mac);
   }
 }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:warunika/core/database/notification_repository.dart';
 import 'package:warunika/core/database/payment_method_repository.dart';
 import 'package:warunika/core/database/promo_repository.dart';
 import 'package:warunika/core/database/settings_repository.dart';
@@ -202,21 +203,44 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   Future<void> _printReceipt(Sale sale) async {
     String? problem;
+
     try {
       await _receipt.printSale(sale);
     } on PrintException catch (e) {
       problem = e.message;
-    } catch (_) {
-      problem = 'Terjadi kesalahan pada printer.';
+    } catch (e, st) {
+      debugPrint('CETAK STRUK GAGAL: $e\n$st');
+      problem = 'Terjadi kesalahan: $e';
     }
 
-    if (problem != null && mounted) {
-      _toast(
-        'Struk gagal dicetak',
-        '$problem Transaksi sudah tersimpan, cetak ulang dari Riwayat.',
-        error: true,
-      );
+    if (problem == null || !mounted) return;
+
+    // Simpan notifikasi kegagalan cetak.
+    try {
+      await NotificationRepository().notifyPrintFailed(sale, problem);
+    } catch (_) {
+      // Notifikasi tidak boleh mengganggu alur pembayaran.
     }
+
+    if (!mounted) return;
+
+    await showShadDialog<void>(
+      context: context,
+      builder: (dialogContext) => ShadDialog.alert(
+        title: const Text('Struk gagal dicetak'),
+        description: Text(
+          '$problem\n\n'
+          'Transaksi sudah tersimpan. '
+          'Struk bisa dicetak ulang dari Riwayat.',
+        ),
+        actions: [
+          ShadButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Mengerti'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _finish() async {

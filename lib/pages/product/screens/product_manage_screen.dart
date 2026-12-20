@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:warunika/core/database/category_repository.dart';
+import 'package:warunika/core/database/data_events.dart';
 import 'package:warunika/core/database/option_repository.dart';
 import 'package:warunika/core/database/product_repository.dart';
+import 'package:warunika/core/database/settings_repository.dart';
 import 'package:warunika/core/theme/app_spacing.dart';
 import 'package:warunika/core/theme/app_typography.dart';
 import 'package:warunika/models/category.dart';
@@ -33,6 +35,8 @@ class _ProductManageScreenState extends State<ProductManageScreen>
   final _productRepo = ProductRepository();
   final _optionRepo = OptionRepository();
   final _searchController = TextEditingController();
+  final _settingsRepo = SettingsRepository();
+  String _storeName = '';
   Timer? _debounce;
   int _loadSeq = 0;
 
@@ -50,6 +54,8 @@ class _ProductManageScreenState extends State<ProductManageScreen>
   void initState() {
     super.initState();
     _load();
+    _loadStoreName();
+    DataEvents.settings.addListener(_loadStoreName); // tambahkan
   }
 
   Future<void> _load() async {
@@ -82,6 +88,13 @@ class _ProductManageScreenState extends State<ProductManageScreen>
       setState(() => _loading = false);
       _showError('Gagal memuat data');
     }
+  }
+
+  Future<void> _loadStoreName() async {
+    try {
+      final p = await _settingsRepo.getStoreProfile();
+      if (mounted) setState(() => _storeName = p.name);
+    } catch (_) {}
   }
 
   void _showError(String message) {
@@ -357,6 +370,7 @@ class _ProductManageScreenState extends State<ProductManageScreen>
     _tabController.dispose();
     _debounce?.cancel();
     _searchController.dispose();
+    DataEvents.settings.removeListener(_loadStoreName);
     super.dispose();
   }
 
@@ -378,13 +392,14 @@ class _ProductManageScreenState extends State<ProductManageScreen>
                 color: colors.foreground,
               ),
             ),
-            Text(
-              'Kopi Senja',
-              style: AppTypography.getText(
-                size: 13,
-                color: colors.mutedForeground,
+            if (_storeName.isNotEmpty)
+              Text(
+                _storeName,
+                style: AppTypography.getText(
+                  size: 13,
+                  color: colors.mutedForeground,
+                ),
               ),
-            ),
           ],
         ),
         actions: [

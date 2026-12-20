@@ -23,6 +23,7 @@ class AppTypography {
       fontStyle: style,
       color: color,
       height: height,
+      decoration: TextDecoration.none,
     );
   }
 
