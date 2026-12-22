@@ -40,3 +40,16 @@ String timeAgo(DateTime t, [DateTime? now]) {
   if (diff.inDays < 7) return '${diff.inDays} hari lalu';
   return formatDateTime(t);
 }
+
+/// "18 Des 2026" atau "12 Des – 18 Des 2026"
+String formatRange(DateTime a, DateTime b) {
+  final sameDay = a.year == b.year && a.month == b.month && a.day == b.day;
+  if (sameDay) return '${a.day} ${_months[a.month - 1]} ${a.year}';
+
+  if (a.year == b.year) {
+    return '${a.day} ${_months[a.month - 1]} – '
+        '${b.day} ${_months[b.month - 1]} ${b.year}';
+  }
+  return '${a.day} ${_months[a.month - 1]} ${a.year} – '
+      '${b.day} ${_months[b.month - 1]} ${b.year}';
+}

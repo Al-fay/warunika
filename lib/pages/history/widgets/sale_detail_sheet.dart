@@ -10,6 +10,7 @@ Future<void> showSaleDetailSheet(
   BuildContext context, {
   required Sale sale,
   required Future<void> Function() onPrint,
+  required Future<void> Function() onShare,
   Future<bool> Function()? onVoid,
 }) {
   return showModalBottomSheet<void>(
@@ -18,16 +19,27 @@ Future<void> showSaleDetailSheet(
     useSafeArea: true,
     showDragHandle: true,
     backgroundColor: ShadTheme.of(context).colorScheme.card,
-    builder: (_) => _SaleDetail(sale: sale, onPrint: onPrint, onVoid: onVoid),
+    builder: (_) => _SaleDetail(
+      sale: sale,
+      onPrint: onPrint,
+      onShare: onShare,
+      onVoid: onVoid,
+    ),
   );
 }
 
 class _SaleDetail extends StatefulWidget {
-  const _SaleDetail({required this.sale, required this.onPrint, this.onVoid});
+  const _SaleDetail({
+    required this.sale,
+    required this.onPrint,
+    required this.onShare,
+    this.onVoid,
+  });
 
   final Sale sale;
   final Future<bool> Function()? onVoid;
   final Future<void> Function() onPrint;
+  final Future<void> Function() onShare;
 
   @override
   State<_SaleDetail> createState() => _SaleDetailState();
@@ -147,6 +159,14 @@ class _SaleDetailState extends State<_SaleDetail> {
             leading: const Icon(LucideIcons.printer, size: 18),
             onPressed: _print,
             child: Text(_printing ? 'Mencetak...' : 'Cetak Struk'),
+          ),
+          AppSpacing.sm,
+          ShadButton(
+            height: 48,
+            enabled: !_busy,
+            leading: Icon(LucideIcons.send, size: 18),
+            onPressed: widget.onShare,
+            child: Text('Kirim via WhatsApp'),
           ),
           if (widget.onVoid != null) ...[
             AppSpacing.lg,

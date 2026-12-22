@@ -12,6 +12,9 @@ import 'package:warunika/pages/history/widgets/sale_card.dart';
 import 'package:warunika/pages/history/widgets/sale_detail_sheet.dart';
 import 'package:warunika/core/printing/printer_service.dart';
 import 'package:warunika/core/printing/receipt_service.dart';
+import 'package:warunika/core/database/settings_repository.dart';
+import 'package:warunika/core/share/share_text.dart';
+import 'package:warunika/pages/history/widgets/whatsapp_sheet.dart';
 
 enum HistoryRange {
   today('Hari ini'),
@@ -49,6 +52,29 @@ class _HistoryScreenState extends State<HistoryScreen> {
   List<Sale> _sales = [];
   bool _loading = true;
   int _loadSeq = 0;
+  final _settingsRepo = SettingsRepository();
+  DateTimeRange? _custom;
+
+  (DateTime, DateTime) get _bounds {
+    final c = _custom;
+    if (c != null) {
+      return (
+        DateTime(c.start.year, c.start.month, c.start.day),
+        DateTime(c.end.year, c.end.month, c.end.day + 1),
+      );
+    }
+    return _range.bounds(DateTime.now());
+  }
+
+  String get _rangeLabel {
+    final c = _custom;
+    return c == null ? _range.label : formatRange(c.start, c.end);
+  }
+
+  String get _periodText {
+    final (from, to) = _bounds;
+    return formatRange(from, to.subtract(const Duration(days: 1)));
+  }
 
   @override
   void initState() {
@@ -65,7 +91,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Future<void> _load() async {
     final seq = ++_loadSeq;
-    final (from, to) = _range.bounds(DateTime.now());
+    final (from, to) = _bounds;
 
     try {
       final list = await _repo.getByRange(from, to);
@@ -106,8 +132,36 @@ class _HistoryScreenState extends State<HistoryScreen> {
       context,
       sale: sale,
       onPrint: () => _printSale(sale),
+      onShare: () => _shareSale(sale),
       onVoid: sale.isVoid ? null : () => _void(sale),
     );
+  }
+
+  Future<void> _pickDates() async {
+    final now = DateTime.now();
+    final today = startOfDay(now);
+
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 5),
+      lastDate: today,
+      initialDateRange: _custom ?? DateTimeRange(start: today, end: today),
+      helpText: 'Pilih tanggal atau rentang',
+      saveText: 'Terapkan',
+    );
+    if (picked == null || !mounted) return;
+
+    if (picked.end.difference(picked.start).inDays > 92) {
+      _toast(
+        'Rentang terlalu panjang',
+        'Maksimal sekitar 3 bulan',
+        error: true,
+      );
+      return;
+    }
+
+    setState(() => _custom = picked);
+    _load();
   }
 
   Future<bool> _void(Sale sale) async {
@@ -155,6 +209,45 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
+  Future<void> _shareSale(Sale sale) async {
+    try {
+      final store = await _settingsRepo.getStoreProfile();
+      final receipt = await _settingsRepo.getReceiptSettings();
+      if (!mounted) return;
+
+      await showWhatsAppSheet(
+        context,
+        title: 'Kirim struk ${sale.shortId}',
+        message: ShareText.sale(sale, store, footer: receipt.footer),
+      );
+    } catch (_) {
+      if (mounted) {
+        _toast('Terjadi kesalahan', 'Gagal menyiapkan pesan', error: true);
+      }
+    }
+  }
+
+  Future<void> _shareReport() async {
+    try {
+      final store = await _settingsRepo.getStoreProfile();
+      if (!mounted) return;
+
+      await showWhatsAppSheet(
+        context,
+        title: 'Kirim laporan',
+        message: ShareText.report(
+          sales: _sales,
+          store: store,
+          period: _periodText,
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        _toast('Terjadi kesalahan', 'Gagal menyiapkan laporan', error: true);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -174,30 +267,47 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Widget _rangeChips() {
     final colors = ShadTheme.of(context).colorScheme;
+    final presets = HistoryRange.values;
 
     return SizedBox(
       height: 56,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        itemCount: HistoryRange.values.length,
+        itemCount: presets.length + 1, // +1 untuk chip Pilih tanggal
         separatorBuilder: (_, _) => AppSpacing.smH,
         itemBuilder: (context, index) {
-          final range = HistoryRange.values[index];
-          final selected = range == _range;
+          final isCustom = index == presets.length;
+          final selected = isCustom
+              ? _custom != null
+              : (_custom == null && presets[index] == _range);
+          final label = isCustom
+              ? (_custom == null
+                    ? 'Pilih tanggal'
+                    : formatRange(_custom!.start, _custom!.end))
+              : presets[index].label;
+          final fg = selected ? colors.primaryForeground : colors.foreground;
 
           return ChoiceChip(
-            label: Text(range.label),
+            avatar: isCustom
+                ? Icon(LucideIcons.calendar, size: 16, color: fg)
+                : null,
+            label: Text(label),
             selected: selected,
             showCheckmark: false,
             selectedColor: colors.primary,
             backgroundColor: colors.card,
             side: BorderSide(color: selected ? colors.primary : colors.border),
-            labelStyle: TextStyle(
-              color: selected ? colors.primaryForeground : colors.foreground,
-            ),
+            labelStyle: TextStyle(color: fg),
             onSelected: (_) {
-              setState(() => _range = range);
+              if (isCustom) {
+                _pickDates();
+                return;
+              }
+              setState(() {
+                _range = presets[index];
+                _custom = null; // kembali ke pilihan cepat
+              });
               _load();
             },
           );
@@ -215,7 +325,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           const SizedBox(height: 120),
           Center(
             child: Text(
-              'Belum ada transaksi\n${_range.label.toLowerCase()}',
+              'Belum ada transaksi\n$_rangeLabel',
               textAlign: TextAlign.center,
               style: AppTypography.getText(
                 size: 14,
@@ -283,7 +393,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Total Penjualan',
+            'Total Penjualan • $_rangeLabel',
             style: AppTypography.getText(
               size: 13,
               color: colors.primaryForeground.withValues(alpha: 0.85),
@@ -296,6 +406,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
               size: 26,
               weight: AppTypography.bold,
               color: colors.primaryForeground,
+            ),
+          ),
+          AppSpacing.sm,
+          OutlinedButton.icon(
+            onPressed: _shareReport,
+            icon: const Icon(LucideIcons.send, size: 16),
+            label: const Text('Kirim laporan via WhatsApp'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.primaryForeground,
+              side: BorderSide(
+                color: colors.primaryForeground.withValues(alpha: 0.6),
+              ),
+              minimumSize: const Size.fromHeight(44),
             ),
           ),
           AppSpacing.xs,

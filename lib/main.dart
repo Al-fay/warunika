@@ -74,6 +74,9 @@ class MyApp extends StatelessWidget {
                 GlobalWidgetsLocalizations.delegate,
               ],
 
+              locale: Locale('id'),
+              supportedLocales: [Locale('id'), Locale('en')],
+
               builder: (context, child) {
                 return ShadAppBuilder(child: child ?? const SizedBox.shrink());
               },
