@@ -156,7 +156,7 @@ class _WhatsAppSheetState extends State<_WhatsAppSheet> {
               ),
             ],
             AppSpacing.lg,
-            ShadButton(
+            ShadButton.secondary(
               height: 48,
               enabled: !_busy,
               leading: const Icon(LucideIcons.send, size: 18),

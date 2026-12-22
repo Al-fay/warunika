@@ -71,11 +71,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return c == null ? _range.label : formatRange(c.start, c.end);
   }
 
-  String get _periodText {
-    final (from, to) = _bounds;
-    return formatRange(from, to.subtract(const Duration(days: 1)));
-  }
-
   @override
   void initState() {
     super.initState();
@@ -223,27 +218,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     } catch (_) {
       if (mounted) {
         _toast('Terjadi kesalahan', 'Gagal menyiapkan pesan', error: true);
-      }
-    }
-  }
-
-  Future<void> _shareReport() async {
-    try {
-      final store = await _settingsRepo.getStoreProfile();
-      if (!mounted) return;
-
-      await showWhatsAppSheet(
-        context,
-        title: 'Kirim laporan',
-        message: ShareText.report(
-          sales: _sales,
-          store: store,
-          period: _periodText,
-        ),
-      );
-    } catch (_) {
-      if (mounted) {
-        _toast('Terjadi kesalahan', 'Gagal menyiapkan laporan', error: true);
       }
     }
   }
@@ -406,19 +380,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
               size: 26,
               weight: AppTypography.bold,
               color: colors.primaryForeground,
-            ),
-          ),
-          AppSpacing.sm,
-          OutlinedButton.icon(
-            onPressed: _shareReport,
-            icon: const Icon(LucideIcons.send, size: 16),
-            label: const Text('Kirim laporan via WhatsApp'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: colors.primaryForeground,
-              side: BorderSide(
-                color: colors.primaryForeground.withValues(alpha: 0.6),
-              ),
-              minimumSize: const Size.fromHeight(44),
             ),
           ),
           AppSpacing.xs,

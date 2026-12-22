@@ -161,7 +161,7 @@ class _SaleDetailState extends State<_SaleDetail> {
             child: Text(_printing ? 'Mencetak...' : 'Cetak Struk'),
           ),
           AppSpacing.sm,
-          ShadButton(
+          ShadButton.secondary(
             height: 48,
             enabled: !_busy,
             leading: Icon(LucideIcons.send, size: 18),

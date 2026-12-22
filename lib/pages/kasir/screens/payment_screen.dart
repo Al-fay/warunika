@@ -16,6 +16,9 @@ import 'package:warunika/core/database/sale_repository.dart';
 import 'package:warunika/core/printing/printer_service.dart';
 import 'package:warunika/core/printing/receipt_service.dart';
 import 'package:warunika/models/sale.dart';
+import 'package:warunika/core/share/share_text.dart';
+import 'package:warunika/pages/kasir/widgets/payment_success_sheet.dart';
+import 'package:warunika/pages/kasir/widgets/whatsapp_sheet.dart';
 
 class PaymentScreen extends StatefulWidget {
   const PaymentScreen({super.key, required this.cart});
@@ -162,43 +165,54 @@ class _PaymentScreenState extends State<PaymentScreen> {
     if (picked != null && mounted) setState(() => _promo = picked);
   }
 
+  Future<void> _shareReceipt(Sale sale) async {
+    try {
+      final store = await _settingsRepo.getStoreProfile();
+      final receipt = await _settingsRepo.getReceiptSettings();
+      if (!mounted) return;
+
+      await showWhatsAppSheet(
+        context,
+        title: 'Kirim nota via WhatsApp',
+        message: ShareText.sale(sale, store, footer: receipt.footer),
+      );
+    } catch (_) {
+      if (mounted) {
+        _toast('Terjadi kesalahan', 'Gagal menyiapkan nota', error: true);
+      }
+    }
+  }
+
   Future<void> _afterPaid(Sale sale, String message) async {
-    var shouldPrint = false;
+    var hasPrinter = false;
+    var autoPrinted = false;
+
     try {
       final r = await _settingsRepo.getReceiptSettings();
-      shouldPrint = r.autoPrint && r.hasPrinter;
+      hasPrinter = r.hasPrinter;
+
+      // Cetak otomatis berjalan lebih dulu. Layar sukses tetap muncul sesudahnya
+      if (r.autoPrint && r.hasPrinter && mounted) {
+        await _printReceipt(sale);
+        autoPrinted = true;
+      }
     } catch (_) {
-      // Tanpa pengaturan, tanya kasir saja
+      // Tanpa pengaturan, anggap printer belum ada
     }
 
-    if (!shouldPrint && mounted) {
-      shouldPrint =
-          await showShadDialog<bool>(
-            context: context,
-            builder: (dialogContext) => ShadDialog.alert(
-              title: const Text('Pembayaran berhasil'),
-              description: Text(message),
-              actions: [
-                ShadButton.outline(
-                  onPressed: () => Navigator.pop(dialogContext, false),
-                  child: const Text('Selesai'),
-                ),
-                ShadButton(
-                  onPressed: () => Navigator.pop(dialogContext, true),
-                  child: const Text('Cetak Struk'),
-                ),
-              ],
-            ),
-          ) ??
-          false;
-    }
+    if (!mounted) return;
 
-    if (shouldPrint && mounted) await _printReceipt(sale);
+    await showPaymentSuccessSheet(
+      context,
+      sale: sale,
+      message: message,
+      canPrint: hasPrinter,
+      printedAlready: autoPrinted,
+      onPrint: () => _printReceipt(sale),
+      onShare: () => _shareReceipt(sale),
+    );
 
-    if (mounted) {
-      _toast('Pembayaran berhasil', message);
-      Navigator.pop(context);
-    }
+    if (mounted) Navigator.pop(context);
   }
 
   Future<void> _printReceipt(Sale sale) async {
