@@ -25,6 +25,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   DashboardData? _data;
   bool _loading = true;
   int _loadSeq = 0;
+  DateTimeRange? _custom;
+
+  ReportPeriod get _period => _custom != null
+      ? ReportPeriod.custom(_custom!.start, _custom!.end)
+      : ReportPeriod.present(_range, DateTime.now());
 
   @override
   void initState() {
@@ -44,7 +49,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _load() async {
     final seq = ++_loadSeq;
     try {
-      final data = await _repo.load(_range, DateTime.now());
+      final data = await _repo.load(_period);
       if (!mounted || seq != _loadSeq) return;
       setState(() {
         _data = data;
@@ -60,6 +65,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _pickDates() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 5),
+      lastDate: today,
+      initialDateRange: _custom ?? DateTimeRange(start: today, end: today),
+      helpText: 'Pilih tanggal atau rentang',
+      saveText: 'Terapkan',
+    );
+    if (picked == null || !mounted) return;
+
+    if (picked.end.difference(picked.start).inDays > 365) {
+      ShadToaster.of(context).show(
+        ShadToast.destructive(
+          title: const Text('Rentang terlalu panjang'),
+          description: const Text('Maksimal 1 tahun'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _custom = picked);
+    _load();
   }
 
   @override
@@ -101,8 +134,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
-    final hourly = _range == DashboardRange.today;
-
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
@@ -121,7 +152,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _profitCard(data),
         AppSpacing.md,
         _card(
-          hourly ? 'Penjualan per jam' : 'Penjualan per hari',
+          'Penjualan ${data.period.unit}',
           data.revenue == 0
               ? _empty('Belum ada penjualan pada periode ini')
               : SalesBarChart(points: data.bars),
@@ -144,30 +175,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _rangeChips() {
     final colors = ShadTheme.of(context).colorScheme;
+    final presets = DashboardRange.values;
 
     return SizedBox(
       height: 56,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
-        itemCount: DashboardRange.values.length,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        itemCount: presets.length + 1,
         separatorBuilder: (_, _) => AppSpacing.smH,
         itemBuilder: (context, index) {
-          final range = DashboardRange.values[index];
-          final selected = range == _range;
+          final isCustom = index == presets.length;
+          final selected = isCustom
+              ? _custom != null
+              : (_custom == null && presets[index] == _range);
+          final label = isCustom
+              ? (_custom == null ? 'Pilih tanggal' : _period.label)
+              : presets[index].label;
+          final fg = selected ? colors.primaryForeground : colors.foreground;
 
           return ChoiceChip(
-            label: Text(range.label),
+            avatar: isCustom
+                ? Icon(LucideIcons.calendar, size: 16, color: fg)
+                : null,
+            label: Text(label),
             selected: selected,
             showCheckmark: false,
             selectedColor: colors.primary,
             backgroundColor: colors.card,
             side: BorderSide(color: selected ? colors.primary : colors.border),
-            labelStyle: TextStyle(
-              color: selected ? colors.primaryForeground : colors.foreground,
-            ),
+            labelStyle: TextStyle(color: fg),
             onSelected: (_) {
-              setState(() => _range = range);
+              if (isCustom) {
+                _pickDates();
+                return;
+              }
+              setState(() {
+                _range = presets[index];
+                _custom = null; // kembali ke pilihan cepat
+              });
               _load();
             },
           );
@@ -183,7 +229,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final note = change == null
         ? (d.revenue > 0 ? 'Belum ada pembanding' : 'Belum ada penjualan')
-        : '${change >= 0 ? '▲' : '▼'} ${change.abs()}% dari ${_range.compareLabel}';
+        : '${change >= 0 ? '>' : '▼'} ${change.abs()}% dari ${d.period.compareLabel}';
 
     return Container(
       padding: EdgeInsets.all(16),
@@ -195,7 +241,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Omzet ${_range.label.toLowerCase()}',
+            'Omzet ${d.period.title}',
             style: AppTypography.getText(
               size: 13,
               color: on.withValues(alpha: 0.85),

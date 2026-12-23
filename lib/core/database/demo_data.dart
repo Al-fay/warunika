@@ -27,7 +27,7 @@ abstract final class DemoData {
     await db.transaction((txn) async {
       final batch = txn.batch();
 
-      for (var d = 0; d < 30; d++) {
+      for (var d = 0; d < 120; d++) {
         for (var k = 0, n = 2 + rnd.nextInt(6); k < n; k++) {
           final at = DateTime(
             now.year,

@@ -47,11 +47,13 @@ class SalesBarChart extends StatelessWidget {
                       ),
                       SizedBox(
                         height: 20,
-                        child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
+                        child: OverflowBox(
+                          maxWidth: 56,
+                          child: Center(
                             child: Text(
                               p.axis,
+                              maxLines: 1,
+                              softWrap: false,
                               style: TextStyle(
                                 fontSize: 10,
                                 color: colors.mutedForeground,

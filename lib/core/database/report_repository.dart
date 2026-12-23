@@ -46,13 +46,12 @@ class ReportRepository {
     );
   }
 
-  Future<DashboardData> load(DashboardRange range, DateTime now) async {
+  Future<DashboardData> load(ReportPeriod period) async {
     final db = await _db;
-    final (from, to) = range.current(now);
-    final (prevFrom, prevTo) = range.previous(now);
-    final args = [_utc(from), _utc(to)];
+    final (prevFrom, prevTo) = period.previous;
+    final args = [_utc(period.from), _utc(period.to)];
 
-    final cur = await _totals(db, from, to);
+    final cur = await _totals(db, period.from, period.to);
     final prev = await _totals(db, prevFrom, prevTo);
 
     final saleRows = await db.rawQuery(
@@ -60,8 +59,6 @@ class ReportRepository {
       args,
     );
 
-    // Dikelompokkan berdasarkan nama yang tersimpan saat dijual, jadi produk
-    // yang sudah dihapus tetap muncul di laporan
     final topRows = await db.rawQuery('''
       SELECT i.product_name AS name,
              SUM(i.qty) AS qty,
@@ -126,7 +123,8 @@ class ReportRepository {
       count: cur.count,
       items: cur.items,
       prevRevenue: prev.revenue,
-      bars: _bars(range, from, saleRows),
+      bars: _bars(period, saleRows),
+      period: period,
       topProducts: [
         for (final r in topRows)
           TopProduct(
@@ -158,46 +156,64 @@ class ReportRepository {
     );
   }
 
-  List<BarPoint> _bars(
-    DashboardRange range,
-    DateTime from,
-    List<Map<String, Object?>> rows,
-  ) {
-    final hourly = range == DashboardRange.today;
-    final totals = List<int>.filled(hourly ? 24 : range.days, 0);
-    final start = DateTime.utc(from.year, from.month, from.day);
+  List<BarPoint> _bars(ReportPeriod p, List<Map<String, Object?>> rows) {
+    final totals = List<int>.filled(p.hourly ? 24 : p.bucketCount, 0);
+    final start = DateTime.utc(p.from.year, p.from.month, p.from.day);
 
     for (final r in rows) {
       final t = DateTime.parse(r['created_at'] as String).toLocal();
-      final i = hourly
-          ? t.hour
-          : DateTime.utc(t.year, t.month, t.day).difference(start).inDays;
-      if (i >= 0 && i < totals.length) {
-        totals[i] += _intValue(r['total']);
+
+      final int i;
+      if (p.hourly) {
+        i = t.hour;
+      } else {
+        final diff = DateTime.utc(
+          t.year,
+          t.month,
+          t.day,
+        ).difference(start).inDays;
+        if (diff < 0) continue;
+        i = diff ~/ p.bucketDays;
       }
+      if (i < totals.length) totals[i] += r['total'] as int;
     }
+
+    final step = totals.length <= 8 ? 1 : (totals.length / 6).ceil();
 
     return [
       for (var i = 0; i < totals.length; i++)
-        if (hourly)
-          BarPoint(
-            value: totals[i],
-            tooltip: 'Pukul ${_two(i)}.00',
-            axis: i % 6 == 0 ? _two(i) : '',
-          )
-        else
-          _dayBar(range, from, i, totals[i]),
+        p.hourly
+            ? BarPoint(
+                value: totals[i],
+                tooltip: 'Pukul ${_two(i)}.00',
+                axis: i % 6 == 0 ? _two(i) : '',
+              )
+            : _bucketBar(p, i, totals[i], showAxis: i % step == 0),
     ];
   }
 
-  BarPoint _dayBar(DashboardRange range, DateTime from, int i, int value) {
-    final date = DateTime(from.year, from.month, from.day + i);
+  BarPoint _bucketBar(
+    ReportPeriod p,
+    int i,
+    int value, {
+    required bool showAxis,
+  }) {
+    final size = p.bucketDays;
+    final first = DateTime(p.from.year, p.from.month, p.from.day + i * size);
+    final end = DateTime(p.to.year, p.to.month, p.to.day - 1);
+    var last = DateTime(
+      p.from.year,
+      p.from.month,
+      p.from.day + i * size + size - 1,
+    );
+    if (last.isAfter(end)) last = end;
+
     return BarPoint(
       value: value,
-      tooltip: formatDay(date),
-      axis: range == DashboardRange.week
-          ? shortDay(date)
-          : (i % 5 == 0 ? '${date.day}' : ''),
+      tooltip: size == 1 ? formatDay(first) : formatRange(first, last),
+      axis: !showAxis
+          ? ''
+          : (p.days <= 7 ? shortDay(first) : '${first.day}/${first.month}'),
     );
   }
 }
