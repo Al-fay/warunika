@@ -11,6 +11,7 @@ import 'package:warunika/core/widgets/global_app_bar.dart';
 import 'package:warunika/models/dashboard_data.dart';
 import 'package:warunika/models/product.dart';
 import 'package:warunika/pages/dashboard/widgets/sales_bar_chart.dart';
+import 'package:warunika/pages/dashboard/widgets/export_sheet.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -95,6 +96,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _load();
   }
 
+  Future<void> _openExport() async {
+    final data = _data;
+    if (data == null) return;
+
+    await showExportSheet(
+      context,
+      period: data.period,
+      hasSales: data.count > 0,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -139,6 +151,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
       children: [
         _hero(data),
+        AppSpacing.sm,
+        ShadButton.outline(
+          height: 44,
+          leading: const Icon(LucideIcons.download, size: 18),
+          onPressed: _openExport,
+          child: const Text('Ekspor laporan (PDF / Excel)'),
+        ),
         AppSpacing.sm,
         Row(
           spacing: 8,
